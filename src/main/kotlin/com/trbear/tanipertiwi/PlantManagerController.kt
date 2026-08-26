@@ -1,6 +1,6 @@
 package com.trbear.tanipertiwi
 
-import com.fasterxml.jackson.databind.JsonNode
+import tools.jackson.databind.JsonNode
 import org.springframework.http.HttpStatus
 import org.springframework.http.MediaType
 import org.springframework.http.ResponseEntity
@@ -19,12 +19,20 @@ class PlantManagerController(private val plants: PlantManagerService) {
     @GetMapping("/api/plants/{scientificName}") @ResponseBody
     fun detail(@PathVariable scientificName: String) = plants.detail(scientificName)
 
+    @GetMapping("/api/plants/common/{commonName}") @ResponseBody
+    fun detailByCommon(@PathVariable commonName: String) = plants.detailCommon(commonName)
+
     @GetMapping("/api/plants/template") @ResponseBody
     fun template() = plants.template()
 
     @PostMapping("/api/plants") @ResponseBody
     fun create(@RequestBody payload: JsonNode): ResponseEntity<Map<String, Any>> {
         return ResponseEntity.status(HttpStatus.CREATED).body(plants.create(payload))
+    }
+
+    @PutMapping("/api/plants/common/{commonName}") @ResponseBody
+    fun updateByCommon(@PathVariable commonName: String, @RequestBody payload: JsonNode): Map<String, Any> {
+        return plants.updateCommon(commonName, payload)
     }
 
     @PutMapping("/api/plants/{scientificName}") @ResponseBody

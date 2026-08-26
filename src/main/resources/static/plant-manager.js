@@ -1,26 +1,17 @@
 async function init() {
     async function createProfilePanels() {
-        let categories = await request("/api/id/complete/categories")
+        let categories = await request("/api/origin/complete/categories")
         return [
             {
                 title: 'Identitas', fields: [
                     ['nama_ilmiah', 'Nama ilmiah', 'Wajib diisi; kunci pemetaan pada repository.'],
                     ['common_name', 'Nama umum'],
-                    ['kategori', 'Kategori', 'Pilih jenis utama tanaman.', 'select', categories],
-                    ['difficulty', 'Tingkat kesulitan', 'Pilih tingkat kesulitan perawatan.', 'select', ['EASY', 'MEDIUM', 'HARD']]
-                ]
-            },
-            {
-                title: 'Klasifikasi', fields: [
-                    ['kingdom', 'Kingdom'], ['family', 'Famili'], ['genus', 'Genus'], ['taxon', 'Takson']
-                ]
-            },
-            {
-                title: 'Karakteristik tumbuh & panen', fields: [
-                    ['min_panen', 'Panen minimum', 'Waktu panen tercepat, misalnya 45 hari.'],
-                    ['max_panen', 'Panen maksimum', 'Waktu panen terlama, misalnya 60 hari.'],
-                    ['ph', 'pH tanah', 'Rentang pH tanah yang dianjurkan.'],
-                    ['temp', 'Suhu', 'Suhu tumbuh yang dianjurkan, dalam °C.']
+                    ['taxon', 'Takson'],
+                    ['difficulty', 'Tingkat kesulitan', 'Pilih tingkat kesulitan perawatan.', 'select', [
+                        {first: 'EASY', second: 'EASY'}, {first: 'MEDIUM', second: 'MEDIUM'}, {
+                            first: 'HARD',
+                            second: 'HARD'
+                        }]]
                 ]
             },
             {
@@ -130,11 +121,14 @@ async function init() {
     async function loadList() {
         const items = await request('/api/plants?query=' + encodeURIComponent(find('#search').value));
         find('#count').textContent = `${items.length} plants`;
-        find('#plantList').replaceChildren(...items.map(item => {
+        find('#plantList').replaceChildren(...items.map((item, i) => {
             const button = document.createElement('button');
             button.className = 'plant';
-            button.innerHTML = `<strong>${escapeHtml(item.scientificName)}</strong><small>${escapeHtml(item.commonName || item.family || 'No common name')}</small>`;
-            button.onclick = () => openPlant(item.scientificName);
+            let unknown = item.scientificName === ''
+            button.innerHTML = `<strong>${escapeHtml(unknown ? ('Unknown ' + i) : item.scientificName)}</strong><small>${escapeHtml(item.commonName || item.family || 'No common name')}</small>`;
+            button.onclick = () => {
+                !unknown ? openPlant(item.scientificName) : openPlantByCommon(item.commonName);
+            }
             return button;
         }));
     }
@@ -145,9 +139,19 @@ async function init() {
         return d.innerHTML;
     }
 
+    let openBy = 'default'
+
+    async function openPlantByCommon(common) {
+        selected = await request('/api/plants/common/' + encodeURIComponent(common));
+        originalName = common;
+        openBy = 'common'
+        render(false);
+    }
+
     async function openPlant(name) {
         selected = await request('/api/plants/' + encodeURIComponent(name));
         originalName = name;
+        openBy = 'default'
         render(false);
     }
 
@@ -169,7 +173,7 @@ async function init() {
         if (type === 'select') {
             const emptyOption = new Option('Pilih opsi…', '');
             input.add(emptyOption);
-            options.forEach(option => input.add(new Option(option, option)));
+            options.forEach(option => input.add(new Option(option.first, option.second)));
             if (value && !options.includes(value)) input.add(new Option(value, value));
         }
         input.value = value ?? '';
@@ -207,11 +211,11 @@ async function init() {
         find('#mode').textContent = isNew ? 'NEW PLANT' : 'EDIT PLANT';
         find('#delete').hidden = isNew;
         find('#message').textContent = '';
+        renderPanels('#profile', profilePanels, selected.json);
         renderPanels('#care', carePanels, selected.json.plant_care);
         renderPanels('#product', productPanels, selected.json.product_system);
         renderPanels('#ecocrop', ecocropPanels, selected.ecocrop);
         // find('#profile')
-        renderPanels('#profile', profilePanels, selected.json);
         find('#title').textContent = selected.json.nama_ilmiah || 'Untitled plant';
     }
 
@@ -231,7 +235,9 @@ async function init() {
         const ecocrop = {...selected.ecocrop, ...values('#ecocrop')};
         find('#message').textContent = 'Saving…';
         try {
-            const url = originalName ? '/api/plants/' + encodeURIComponent(originalName) : '/api/plants';
+            let url = null
+            if(openBy === 'default') url = originalName ? '/api/plants/' + encodeURIComponent(originalName) : '/api/plants';
+            if(openBy === 'common') url = originalName ? '/api/plants/common/' + encodeURIComponent(originalName) : '/api/plants';
             selected = await request(url, {
                 method: originalName ? 'PUT' : 'POST',
                 headers: {'Content-Type': 'application/json'},

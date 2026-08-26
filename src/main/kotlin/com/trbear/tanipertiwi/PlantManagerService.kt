@@ -1,14 +1,14 @@
 package com.trbear.tanipertiwi
 
-import com.fasterxml.jackson.databind.JsonNode
-import com.fasterxml.jackson.databind.ObjectMapper
-import com.fasterxml.jackson.databind.node.ArrayNode
-import com.fasterxml.jackson.databind.node.ObjectNode
 import org.apache.commons.csv.CSVFormat
 import org.apache.commons.csv.CSVPrinter
 import org.springframework.http.HttpStatus
 import org.springframework.stereotype.Service
 import org.springframework.web.server.ResponseStatusException
+import tools.jackson.databind.JsonNode
+import tools.jackson.databind.ObjectMapper
+import tools.jackson.databind.node.ArrayNode
+import tools.jackson.databind.node.ObjectNode
 import java.nio.charset.StandardCharsets
 import java.nio.file.Files
 import java.nio.file.Path
@@ -27,6 +27,15 @@ class PlantManagerService(private val datasetService: DatasetService) {
             .sortedBy { it["scientificName"]?.lowercase() }
     }
 
+    fun detailCommon(name: String): Map<String, Any> {
+        val result = findPlant(name) { it.path("common_name").asString() == name }
+        val scienceName = result.path("nama_ilmiah").asString("Unknown")
+        return detailResponse(
+            result,
+            if (scienceName != "Unknown") findEcoCrop(scienceName) ?: emptyEcoCrop() else emptyEcoCrop()
+        )
+    }
+
     fun detail(scientificName: String): Map<String, Any> {
         val plant = findPlant(scientificName)
         return detailResponse(plant, findEcoCrop(scientificName) ?: emptyEcoCrop())
@@ -35,13 +44,19 @@ class PlantManagerService(private val datasetService: DatasetService) {
     fun template(): Map<String, Any> {
         val plant = mapper.createObjectNode().also { plant ->
             plant.put("difficulty", "MEDIUM")
-            plant.set<ObjectNode>("plant_care", mapper.createObjectNode())
-            plant.set<ObjectNode>("product_system", mapper.createObjectNode())
+            plant.set("plant_care", mapper.createObjectNode())
+            plant.set("product_system", mapper.createObjectNode())
         }
         return detailResponse(plant, emptyEcoCrop())
     }
 
     fun create(payload: JsonNode): Map<String, Any> = save(payload, null)
+
+    fun updateCommon(commonName: String, payload: JsonNode): Map<String, Any> {
+        return save(payload, commonName) {
+            it.path("common_name").asString() == commonName
+        }
+    }
 
     fun update(scientificName: String, payload: JsonNode): Map<String, Any> {
         return save(payload, scientificName)
@@ -67,7 +82,10 @@ class PlantManagerService(private val datasetService: DatasetService) {
         return "/api/images/$safeName"
     }
 
-    private fun save(payload: JsonNode, originalName: String?): Map<String, Any> {
+    private fun save(
+        payload: JsonNode, originalName: String?,
+        filter: (ObjectNode) -> Boolean = { it.path("nama_ilmiah").asString() == originalName }
+    ): Map<String, Any> {
         val json = payload.path("json") as? ObjectNode
             ?: throw ResponseStatusException(HttpStatus.BAD_REQUEST, "json must be an object")
         val eco = payload.path("ecocrop") as? ObjectNode
@@ -81,7 +99,7 @@ class PlantManagerService(private val datasetService: DatasetService) {
         json.put("nama_ilmiah", scientificName)
         eco.put("ScientificName", scientificName)
         val currentPlants = plants()
-        val oldPlant = originalName?.let { findPlant(it, currentPlants) }
+        val oldPlant = originalName?.let { findPlant(it, currentPlants, filter) }
         if (currentPlants.any { it !== oldPlant && it.path("nama_ilmiah").asText() == scientificName }) {
             throw ResponseStatusException(HttpStatus.CONFLICT, "A plant with this scientific name already exists")
         }
@@ -89,14 +107,15 @@ class PlantManagerService(private val datasetService: DatasetService) {
             currentPlants.forEach { output.add(if (it === oldPlant) json else it) }
             if (oldPlant == null) output.add(json)
         }
+        writePlants(updatedPlants)
         val currentEco = ecoCrops()
         val updatedEco = currentEco.toMutableList()
         val oldIndex =
-            originalName?.let { name -> updatedEco.indexOfFirst { it["ScientificName"]?.asText() == name } } ?: -1
+            originalName?.let { name -> updatedEco.indexOfFirst { it["ScientificName"]?.asString() == name } } ?: -1
         if (oldIndex >= 0) updatedEco[oldIndex] = eco
-        else if (updatedEco.none { it["ScientificName"]?.asText() == scientificName }) updatedEco.add(eco)
+        else if (updatedEco.none { it["ScientificName"]?.asString() == scientificName }) updatedEco.add(eco)
         else throw ResponseStatusException(HttpStatus.CONFLICT, "EcoCrop already has this scientific name")
-        writeBoth(updatedPlants, updatedEco)
+        writeEco(updatedEco)
         return detail(scientificName)
     }
 
@@ -104,7 +123,8 @@ class PlantManagerService(private val datasetService: DatasetService) {
         val root = mapper.readTree(datasetService.resolve(plantsFile).toFile()) as? ArrayNode
             ?: throw IllegalStateException("plants.json must contain an array")
         "Successfully loaded ${root.size()} identified plants!".info()
-        return root.map { it.deepCopy<ObjectNode>() }
+//        return root.asSequence().map { (it as ObjectNode).deepCopy() }.toList()
+        return root.toList().map { (it as ObjectNode).deepCopy() }
     }
 
     private fun ecoCrops(): List<ObjectNode> {
@@ -127,13 +147,21 @@ class PlantManagerService(private val datasetService: DatasetService) {
                 .use { it.headerNames }
         }
 
-    private fun writeBoth(plantData: ArrayNode, ecoData: List<ObjectNode>) {
+    private fun writePlants(plantData: ArrayNode) {
         val jsonPath = datasetService.resolve(plantsFile)
-        val csvPath = datasetService.resolve(ecoCropFile)
         val jsonTemp = Files.createTempFile(jsonPath.parent, "plants-", ".json")
-        val csvTemp = Files.createTempFile(csvPath.parent, "ecocrop-", ".csv")
         try {
             mapper.writerWithDefaultPrettyPrinter().writeValue(jsonTemp.toFile(), plantData)
+            Files.move(jsonTemp, jsonPath, StandardCopyOption.REPLACE_EXISTING, StandardCopyOption.ATOMIC_MOVE)
+        } finally {
+            Files.deleteIfExists(jsonTemp)
+        }
+    }
+
+    private fun writeEco(ecoData: List<ObjectNode>) {
+        val csvPath = datasetService.resolve(ecoCropFile)
+        val csvTemp = Files.createTempFile(csvPath.parent, "ecocrop-", ".csv")
+        try {
             val headerNames = headers()
             Files.newBufferedWriter(csvTemp, StandardCharsets.UTF_8).use { writer ->
                 CSVPrinter(
@@ -143,18 +171,29 @@ class PlantManagerService(private val datasetService: DatasetService) {
                     ecoData.forEach { row -> printer.printRecord(headerNames.map { row.path(it).asText("") }) }
                 }
             }
-            Files.move(jsonTemp, jsonPath, StandardCopyOption.REPLACE_EXISTING, StandardCopyOption.ATOMIC_MOVE)
             Files.move(csvTemp, csvPath, StandardCopyOption.REPLACE_EXISTING, StandardCopyOption.ATOMIC_MOVE)
         } finally {
-            Files.deleteIfExists(jsonTemp)
             Files.deleteIfExists(csvTemp)
         }
     }
 
-    private fun findPlant(scientificName: String, source: List<ObjectNode> = plants()): ObjectNode {
-        val result = source.firstOrNull { it.path("nama_ilmiah").asText() == scientificName }
+    private fun writeBoth(plantData: ArrayNode, ecoData: List<ObjectNode>) {
+        writePlants(plantData)
+        writeEco(ecoData)
+    }
+
+    private fun findPlant(
+        scientificName: String,
+        source: List<ObjectNode> = plants(),
+        filter: (ObjectNode) -> Boolean = { it.path("nama_ilmiah").asString() == scientificName }
+    ): ObjectNode {
+        val result = source.firstOrNull { filter(it) }
             ?: throw ResponseStatusException(HttpStatus.NOT_FOUND, "Plant not found")
         return result
+    }
+
+    fun findPlantByIndex(idx: Int, source: List<ObjectNode> = plants()): ObjectNode {
+        return source.getOrNull(idx) ?: throw ResponseStatusException(HttpStatus.NOT_FOUND, "Plant not found")
     }
 
     private fun findEcoCrop(scientificName: String): ObjectNode? = ecoCrops()

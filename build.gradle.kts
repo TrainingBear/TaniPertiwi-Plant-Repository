@@ -26,7 +26,7 @@ dependencies {
     implementation("org.springframework.boot:spring-boot-starter-validation")
     implementation("org.springframework.boot:spring-boot-starter-webmvc")
     implementation("org.jetbrains.kotlin:kotlin-reflect")
-    implementation("com.fasterxml.jackson.core:jackson-databind:2.22.2")
+    implementation("tools.jackson.module:jackson-module-kotlin")
     implementation("org.slf4j:slf4j-api:2.0.18")
     implementation("org.apache.commons:commons-csv:1.14.1")
 
