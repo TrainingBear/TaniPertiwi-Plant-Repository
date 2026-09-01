@@ -7,6 +7,13 @@ async function init() {
                     ['nama_ilmiah', 'Nama ilmiah', 'Wajib diisi; kunci pemetaan pada repository.'],
                     ['common_name', 'Nama umum'],
                     ['taxon', 'Takson'],
+                    // ['plant_attributes', 'Atribut tanaman', 'Pilih satu atau beberapa atribut yang sesuai. Setiap pilihan dipisahkan dengan koma.', 'enum-multi', [
+                    //     {first: 'Ditanam skala besar', second: 'grown on large scale'},
+                    //     {first: 'Ditanam skala kecil', second: 'grown on small scale'},
+                    //     {first: 'Dipanen dari alam', second: 'harvested from wild'},
+                    //     {first: 'Sebelumnya ditanam luas', second: 'previously widely grown'},
+                    //     {first: 'Lainnya', second: 'other'}
+                    // ]],
                     ['difficulty', 'Tingkat kesulitan', 'Pilih tingkat kesulitan perawatan.', 'select', [
                         {first: 'EASY', second: 'EASY'}, {first: 'MEDIUM', second: 'MEDIUM'}, {
                             first: 'HARD',
@@ -157,7 +164,10 @@ async function init() {
 
     function addField(container, [key, title, hint, type, options], value) {
         const wrapper = document.createElement('label');
-        wrapper.className = type === 'textarea' ? 'field field-wide' : 'field';
+        const isTextArea = type === 'textarea';
+        const isSelect = ['select', 'select-multiple', 'enum-select', 'enum-multi'].includes(type);
+        const isMultiSelect = type === 'select-multiple' || type === 'enum-multi';
+        wrapper.className = isTextArea || isMultiSelect ? 'field field-wide' : 'field';
         const labelText = document.createElement('span');
         labelText.className = 'field-label';
         labelText.textContent = title;
@@ -168,15 +178,31 @@ async function init() {
             help.textContent = hint;
             wrapper.append(help);
         }
-        const input = document.createElement(type === 'textarea' ? 'textarea' : type === 'select' ? 'select' : 'input');
+        const input = document.createElement(isTextArea ? 'textarea' : isSelect ? 'select' : 'input');
         input.name = `${container}:${key}`;
-        if (type === 'select') {
-            const emptyOption = new Option('Pilih opsi…', '');
-            input.add(emptyOption);
+        if (isSelect) {
+            input.multiple = isMultiSelect;
+            input.size = isMultiSelect ? Math.min(Math.max((options?.length ?? 0) + 1, 3), 8) : 1;
+            if (!input.multiple) {
+                const emptyOption = new Option('Pilih opsi…', '');
+                input.add(emptyOption);
+            }
             options.forEach(option => input.add(new Option(option.first, option.second)));
-            if (value && !options.includes(value)) input.add(new Option(value, value));
+            if (value && !input.multiple && !options.some(option => option.second === value)) {
+                input.add(new Option(value, value));
+            }
+            if (input.multiple) {
+                const selectedValues = String(value ?? '').split(',').map(v => v.trim()).filter(Boolean);
+                const selectedSet = new Set(selectedValues);
+                Array.from(input.options).forEach(option => {
+                    option.selected = selectedSet.has(option.value);
+                });
+            } else {
+                input.value = value ?? '';
+            }
+        } else {
+            input.value = value ?? '';
         }
-        input.value = value ?? '';
         wrapper.append(input);
         return wrapper;
     }
@@ -221,7 +247,14 @@ async function init() {
 
     function values(container) {
         const out = {};
-        document.querySelectorAll(container + ' [name]').forEach(i => out[i.name.split(':')[1]] = i.value || null);
+        document.querySelectorAll(container + ' [name]').forEach(i => {
+            const key = i.name.split(':')[1];
+            if (i.tagName === 'SELECT' && i.multiple) {
+                out[key] = Array.from(i.selectedOptions).map(option => option.value).filter(value => value !== '').join(',') || null;
+                return;
+            }
+            out[key] = i.value || null;
+        });
         return out;
     }
 

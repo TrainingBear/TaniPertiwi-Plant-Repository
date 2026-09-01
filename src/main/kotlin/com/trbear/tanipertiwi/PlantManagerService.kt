@@ -214,10 +214,10 @@ class PlantManagerService(private val datasetService: DatasetService) {
     )
 
     private fun summary(plant: ObjectNode) = mapOf(
-        "scientificName" to plant.path("nama_ilmiah").asText(),
-        "commonName" to plant.path("common_name").asText(null),
-        "family" to plant.path("family").asText(null),
-        "difficulty" to plant.path("difficulty").asText(null),
-        "image" to plant.path("thumbnail").asText(null)
+        "scientificName" to plant.path("nama_ilmiah").asString(),
+        "commonName" to plant.path("common_name").asString(null),
+        "family" to plant.path("family").asString(null),
+        "difficulty" to plant.path("difficulty").asString(null),
+        "image" to plant.path("thumbnail").asString(null)
     )
 }
