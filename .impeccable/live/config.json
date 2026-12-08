@@ -1,0 +1,6 @@
+{
+  "files": ["src/main/resources/templates/plant-manager.html"],
+  "insertBefore": "</body>",
+  "commentSyntax": "html",
+  "cspChecked": true
+}
