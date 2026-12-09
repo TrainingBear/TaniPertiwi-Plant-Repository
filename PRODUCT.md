@@ -18,7 +18,7 @@ Publish a searchable plant repository that accepts community corrections and kee
 
 ## Capabilities and Constraints
 
-- The existing Plant Manager supports searching and managing plant records, including image uploads.
-- The planned public app requires sign-in to submit plant edits. Every edit submission goes to the admin panel for review before it can be applied to the published record.
-- Keep plant records in a plant database and track edit contributions in a separate database. Both databases should support CSV and JSON export.
+- Public visitors can search plant records. Signed-in contributors can propose plant edits.
+- Every contribution goes to the admin panel for review before it can be applied to the published record.
+- Keep published plant records and edit contributions in one PostgreSQL database, in separate schemas. Export both datasets as CSV and JSON.
 - Add English language support in a future release.

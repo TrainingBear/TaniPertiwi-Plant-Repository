@@ -111,18 +111,32 @@ async function init() {
             ]
         }
     ];
-    let selected = null, originalName = null;
+    let selected = null, signedIn = false, csrfToken = '';
     const find = s => document.querySelector(s);
 
     async function request(url, options) {
+        options = options || {};
+        const method = (options.method || 'GET').toUpperCase();
+        const headers = new Headers(options.headers || {});
+        if (method !== 'GET' && csrfToken) headers.set('X-XSRF-TOKEN', csrfToken);
+        options = {...options, headers};
         const res = await fetch(url, options);
-
-        console.log("Request:", url);
-        console.log("Status:", res.status);
-        console.log("Response:", await res.clone().text());
 
         if (!res.ok) throw new Error((await res.text()) || res.statusText);
         return res.status === 204 ? null : res.json();
+    }
+
+    async function loadSession() {
+        const session = await request('/api/session');
+        signedIn = session.authenticated === true;
+        csrfToken = session.csrfToken || '';
+        find('#signIn').hidden = signedIn;
+        find('#signedInAs').hidden = !signedIn;
+        find('#signedInAs').textContent = session.email || session.name || 'Signed in';
+        find('#signOut').hidden = !signedIn;
+        find('#logoutCsrf').value = csrfToken;
+        find('#adminLink').hidden = session.admin !== true;
+        find('#newPlant').hidden = !signedIn;
     }
 
     async function loadList() {
@@ -131,8 +145,8 @@ async function init() {
         find('#plantList').replaceChildren(...items.map((item, i) => {
             const button = document.createElement('button');
             button.className = 'plant';
-            let unknown = item.scientificName === ''
-            button.innerHTML = `<strong>${escapeHtml(unknown ? ('Unknown ' + i) : item.scientificName)}</strong><small>${escapeHtml(item.commonName || item.family || 'No common name')}</small>`;
+            let unknown = item.needsScientificName === true || item.scientificName === ''
+            button.innerHTML = `<strong>${escapeHtml(unknown ? 'Needs scientific name' : item.scientificName)}</strong><small>${escapeHtml(item.commonName || item.family || 'No common name')}</small>`;
             button.onclick = () => {
                 !unknown ? openPlant(item.scientificName) : openPlantByCommon(item.commonName);
             }
@@ -146,19 +160,13 @@ async function init() {
         return d.innerHTML;
     }
 
-    let openBy = 'default'
-
     async function openPlantByCommon(common) {
         selected = await request('/api/plants/common/' + encodeURIComponent(common));
-        originalName = common;
-        openBy = 'common'
         render(false);
     }
 
     async function openPlant(name) {
         selected = await request('/api/plants/' + encodeURIComponent(name));
-        originalName = name;
-        openBy = 'default'
         render(false);
     }
 
@@ -235,12 +243,14 @@ async function init() {
         find('#product').replaceChildren();
         find('#ecocrop').replaceChildren();
         find('#mode').textContent = isNew ? 'NEW PLANT' : 'EDIT PLANT';
-        find('#delete').hidden = isNew;
         find('#message').textContent = '';
         renderPanels('#profile', profilePanels, selected.json);
         renderPanels('#care', carePanels, selected.json.plant_care);
         renderPanels('#product', productPanels, selected.json.product_system);
         renderPanels('#ecocrop', ecocropPanels, selected.ecocrop);
+        find('#submit').hidden = !signedIn;
+        find('#authNotice').hidden = signedIn;
+        document.querySelectorAll('#editor input, #editor textarea, #editor select').forEach(input => { input.disabled = !signedIn; });
         // find('#profile')
         find('#title').textContent = selected.json.nama_ilmiah || 'Untitled plant';
     }
@@ -260,52 +270,40 @@ async function init() {
 
     find('#editor').onsubmit = async e => {
         e.preventDefault();
+        if (!signedIn) return;
         const json = {
             ...selected.json, ...values('#profile'),
             plant_care: values('#care'),
             product_system: values('#product')
         };
         const ecocrop = {...selected.ecocrop, ...values('#ecocrop')};
-        find('#message').textContent = 'Saving…';
+        find('#message').textContent = 'Sending for review…';
+        find('#submit').disabled = true;
         try {
-            let url = null
-            if(openBy === 'default') url = originalName ? '/api/plants/' + encodeURIComponent(originalName) : '/api/plants';
-            if(openBy === 'common') url = originalName ? '/api/plants/common/' + encodeURIComponent(originalName) : '/api/plants';
-            selected = await request(url, {
-                method: originalName ? 'PUT' : 'POST',
+            const contribution = await request('/api/contributions', {
+                method: 'POST',
                 headers: {'Content-Type': 'application/json'},
                 body: JSON.stringify({json, ecocrop})
             });
-            originalName = selected.json.nama_ilmiah;
-            find('#message').textContent = 'Saved to plants.json and EcoCrop_DB.csv.';
-            render(false);
-            await loadList();
+            find('#message').textContent = `Sent to the administrator for review. Reference: ${contribution.id}`;
         } catch (err) {
-            find('#message').textContent = 'Could not save: ' + err.message;
+            find('#message').textContent = 'Could not submit: ' + err.message;
+        } finally {
+            find('#submit').disabled = false;
         }
     };
     find('#newPlant').onclick = async () => {
-        originalName = null;
         selected = await request('/api/plants/template');
         render(true);
-    };
-    find('#delete').onclick = async () => {
-        if (!confirm(`Remove ${originalName} from both files?`)) return;
-        try {
-            await request('/api/plants/' + encodeURIComponent(originalName), {method: 'DELETE'});
-            find('#editor').hidden = true;
-            // find('#empty').hidden = false;
-            await loadList();
-        } catch (err) {
-            alert(err.message)
-        }
     };
     let timer;
     find('#search').oninput = () => {
         clearTimeout(timer);
         timer = setTimeout(loadList, 180)
     };
-    loadList().catch(err => find('#plantList').textContent = err.message);
+    loadSession().catch(() => { signedIn = false; }).finally(() => {
+        loadList().catch(err => find('#plantList').textContent = err.message);
+    });
 }
 
 init()

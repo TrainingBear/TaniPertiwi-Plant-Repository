@@ -1690,20 +1690,20 @@
   "kategori" : null,
   "difficulty" : "EASY",
   "description" : "Caragana intermedia adalah semak keras dari keluarga Fabaceae, berdaun kompaun kecil, bunga kuning cerah, tahan kekeringan dan cocok untuk pagar hidup, penahan erosi, serta perbaikan tanah",
-  "nama_ilmiah" : null,
+  "nama_ilmiah" : "Caragana arborescens",
   "common_names" : null,
   "min_panen" : 0,
   "max_panen" : 0,
   "plant_care" : {
     "watering" : "Menyirami secara teratur pada fase awal penanaman, kemudian tahan kering; siram 1–2 kali per minggu saat kemarau panjang",
-    "pruning" : "Lakukan pemangkasan ringan setelah berbunga (akhir musim semi) untuk membentuk tajuk dan membuang cabang mati atau rusak",
+    "pest_disease_management" : "Secara umum tahan hama; awasi serangan kutu daun dan ulat; semprot insektisida nabati bila perlu; jaga sirkulasi udara dan hindari genangan air",
     "fertilization" : "Berikan kompos atau pupuk organik di awal musim semi; aplikasikan pupuk NPK 10-10-10 sebulan sekali jika pertumbuhan kurang optimal",
     "sunlight" : "Membutuhkan sinar matahari penuh minimal 6 jam per hari; toleran naungan parsial",
-    "pest_disease_management" : "Secara umum tahan hama; awasi serangan kutu daun dan ulat; semprot insektisida nabati bila perlu; jaga sirkulasi udara dan hindari genangan air"
+    "pruning" : "Lakukan pemangkasan ringan setelah berbunga (akhir musim semi) untuk membentuk tajuk dan membuang cabang mati atau rusak"
   },
   "product_system" : {
-    "rumah_tangga" : "Tanaman pagar hidup, penghijauan taman, penahan erosi kebun rumah",
     "komersial" : "Produksi bibit pagar hidup dan tanaman lanskap",
+    "rumah_tangga" : "Tanaman pagar hidup, penghijauan taman, penahan erosi kebun rumah",
     "industri" : "Reklamasi lahan, pengikatan nitrogen tanah, penahan erosi pada proyek infrastruktur"
   },
   "common_name" : "Semak kacang Siberia",

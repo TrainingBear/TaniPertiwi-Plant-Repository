@@ -11,7 +11,16 @@
     <div><p class="eyebrow">TANI PERTIWI</p>
         <h1>Plant manager</h1>
         <p class="subtle">Mari kita bangun demi indonesia emas.</p></div>
-    <button id="newPlant" class="primary">+ Add plant</button>
+    <nav class="account-actions" aria-label="Account">
+        <a id="signIn" class="primary button-link" href="/oauth2/authorization/google">Sign in with Google to contribute</a>
+        <span id="signedInAs" class="account-name" hidden></span>
+        <form id="signOut" action="/logout" method="post" hidden>
+            <input id="logoutCsrf" type="hidden" name="_csrf">
+            <button type="submit">Sign out</button>
+        </form>
+        <a id="adminLink" class="button-link" href="/admin" hidden>Review contributions</a>
+        <button id="newPlant" class="primary" hidden>+ Suggest a plant</button>
+    </nav>
 </header>
 <main>
     <aside><label class="search"><span>⌕</span><input id="search" placeholder="Search plants"></label>
@@ -25,10 +34,10 @@
             <div><p class="eyebrow" id="mode">EDIT PLANT</p>
                 <h2 id="title"></h2></div>
             <div class="actions">
-                <button type="button" id="delete" class="danger">Remove</button>
-                <button class="primary">Save changes</button>
+                <button id="submit" class="primary">Send for review</button>
             </div>
         </div>
+        <p id="authNotice" class="auth-notice" hidden>Sign in with Google to suggest a change.</p>
         <p id="message" role="status"></p>
         <details open>
             <summary>Profil tanaman</summary>

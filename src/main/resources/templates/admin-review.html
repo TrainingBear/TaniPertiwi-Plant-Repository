@@ -1,0 +1,31 @@
+<!doctype html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width,initial-scale=1">
+    <title>Review contributions · Tani Pertiwi</title>
+    <link rel="stylesheet" href="/admin-review.css">
+</head>
+<body>
+<header>
+    <a href="/" class="wordmark">TANI PERTIWI</a>
+    <a href="/" class="back-link">Plant repository</a>
+</header>
+<main>
+    <div class="page-heading">
+        <div>
+            <h1>Review plant contributions</h1>
+            <p>Compare each proposed record with the published plant before deciding.</p>
+        </div>
+        <div class="heading-actions">
+            <a href="/api/admin/contributions/export.json">JSON export</a>
+            <a href="/api/admin/contributions/export.csv">CSV export</a>
+            <button id="refresh" type="button">Refresh queue</button>
+        </div>
+    </div>
+    <p id="status" role="status" aria-live="polite">Loading contributions…</p>
+    <section id="queue" aria-label="Pending plant contributions"></section>
+</main>
+<script src="/admin-review.js"></script>
+</body>
+</html>
