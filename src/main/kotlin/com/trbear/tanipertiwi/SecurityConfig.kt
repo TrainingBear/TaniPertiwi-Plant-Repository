@@ -34,6 +34,15 @@ class SecurityConfig(
             rules.anyRequest().denyAll()
         }
         http.exceptionHandling { errors ->
+            errors.accessDeniedHandler { request,response,error ->
+                if (request.servletPath.startsWith("/api/") || request.requestURI.startsWith("/api/")) {
+                    response.status = 403
+                    response.contentType = "application/json"
+                    response.writer.write(if (error is org.springframework.security.web.csrf.CsrfException)
+                        """{"code":"CSRF_REQUIRED","message":"Muat ulang halaman untuk memperbarui sesi."}"""
+                    else """{"code":"FORBIDDEN","message":"Anda tidak memiliki izin untuk tindakan ini."}""")
+                } else response.sendError(403)
+            }
             errors.defaultAuthenticationEntryPointFor({ _, response, _ ->
                 response.status = 401
                 response.contentType = "application/json"

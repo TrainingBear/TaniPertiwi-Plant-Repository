@@ -56,3 +56,40 @@ open class HttpFixture : PostgresFixture() {
 
     fun submit(data:Any,who:String="author") = send("/api/contributions",data,who,201).text("id")
 }
+class ContributionReviewTests : ReviewFixture() {
+    @Test fun `C01 stale approval cannot replace a newer correction`() {
+        val pid=plant()
+        val a=submit(edit(pid))
+        val b=submit(edit(pid,"/ecocrop/TMIN","12"),"other")
+        decide(b,"claim")
+        val stale=decision(detail(b))
+        approve(a)
+        val url="/api/admin/contributions/$b/approve"
+        send("$url?approveStale=true",stale,"admin",409)
+        assertEquals("HEAD_CHANGED",send(url,stale,"admin",409).text("code"))
+        assertEquals("AUTO_MERGEABLE",detail(b).text("mergeStatus"))
+        decide(b,"approve")
+        val plant=read("/api/plants/by-id/$pid")
+        assertEquals(14,plant.at("/json/version").asInt())
+        assertEquals("5.5",plant.at("/ecocrop/PHMIN").asString())
+        assertEquals("12",plant.at("/ecocrop/TMIN").asString())
+        assertEquals("/ecocrop/TMIN",read("/api/plants/by-id/$pid/revisions/14").path("changes").single().text("path"))
+    }
+}
+
+class ContributionConflictTests : ReviewFixture() {
+    @Test fun `C01 rejected overlap leaves public head untouched until resubmission`() {
+        val pid = plant()
+        val a = submit(edit(pid))
+        val b = submit(edit(pid,value="5.8"),"other")
+        approve(a)
+        decide(b,"claim")
+        val result = decide(b,"approve",expected=409)
+        assertEquals("FIELD_CONFLICT",result.text("code"))
+        val conflict = result.path("conflicts").single()
+        assertEquals(listOf("5","5.5","5.8"),listOf("base","current","proposed").map { conflict.text(it) })
+        assertEquals(13,read("/api/plants/by-id/$pid").path("version").asInt())
+        assertEquals("IN_REVIEW",detail(b).text("status"))
+        assertEquals(b,read("/api/admin/contributions?plant=$pid&conflicts=true","admin").path("items").single().text("id"))
+    }
+}

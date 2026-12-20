@@ -31,7 +31,9 @@ class PlantManagerService(private val jdbc: JdbcTemplate,private val history: Pl
         left join verified v on v.revision_id=h.id
         where ?='%%' or p.scientific_name ilike ? or p.family ilike ? or p.difficulty ilike ? or p.thumbnail ilike ?
         or exists(select from plant_data.common_name n where n.plant_id=p.id and n.name ilike ?)
-        order by lower(coalesce(p.scientific_name,'')),p.id""",{ r,_ -> obj(r.getString(1)) },
+        order by lower(coalesce(p.scientific_name,'')),p.id""",{ r,_ -> obj(r.getString(1)).also { row ->
+            if (!PlantFields.safeImage(row.text("image"))) row.putNull("image")
+        } },
             encode(PlantFields.paths),term,term,term,term,term,term)
     }
 

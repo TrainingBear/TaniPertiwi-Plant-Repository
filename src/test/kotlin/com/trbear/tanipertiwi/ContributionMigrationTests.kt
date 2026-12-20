@@ -10,7 +10,7 @@ import org.springframework.transaction.support.TransactionTemplate
 import java.util.UUID
 import kotlin.test.*
 
-class ContributionMigrationTests : HttpFixture() {
+class ContributionMigrationTests : ReviewFixture() {
     @Test fun `C05 C06 upgrade is repeatable and refuses projection drift`() {
         assertEquals("IMPORT",jdbc.queryForObject("select type from plant_data.plant_revision where snapshot->'json'->>'nama_ilmiah'='Testa prima' and version=1",String::class.java))
         jdbc.execute("create database legacy_test")
@@ -58,4 +58,15 @@ class ContributionMigrationTests : HttpFixture() {
         reconcile()
     }
 
+    @Test fun `C06 care alone never creates a source and publishing targets the linked source`() {
+        val pid=plant(source=false)
+        approve(submit(edit(pid,"/json/plant_care/watering","Pagi")))
+        val url="/api/plants/by-id/$pid"
+        assertFalse(read(url).has("ecocrop"))
+        approve(submit(edit(pid,version=13)))
+        assertEquals("5.5",read(url).at("/ecocrop/PHMIN").asString())
+        val eco = jdbc.queryForObject("select id from plant_data.ecocrop_record where plant_id=?",java.util.UUID::class.java,pid)
+        approve(submit(edit(pid,value="5.6",version=14)))
+        assertEquals(eco,jdbc.queryForObject("select id from plant_data.ecocrop_record where plant_id=?",java.util.UUID::class.java,pid))
+    }
 }

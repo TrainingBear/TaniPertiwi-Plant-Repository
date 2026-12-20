@@ -18,13 +18,13 @@ data class Revision(val id: UUID, val plant: UUID, val version: Long, val snapsh
 
 @Repository
 class PlantRevisionStore(private val jdbc: JdbcTemplate, private val plants: PlantDatabase) {
-    fun revision(plant: UUID, version: Long? = null): Revision =
+    fun revision(plant: UUID, version: Long? = null, missingStatus:Int = if(version==null) 404 else 409): Revision =
         jdbc.query("""select r.* from plant_data.plant_revision r join plant_data.plant p on p.id=r.plant_id
             where p.id=? and r.version=coalesce(?,p.version)""", { r,_ ->
             Revision(r.getObject("id",UUID::class.java),plant,r.getLong("version"),obj(r.getString("snapshot")),
                 r.getObject("eco_id",UUID::class.java),r.getString("candidates")!=null,json.readTree(r.getString("changes")),
                 r.getObject("parent_id",UUID::class.java))
-        },plant,version).firstOrNull() ?: fail(if(version==null) 404 else 409,"BASE_UNAVAILABLE","Versi tanaman tidak tersedia.")
+        },plant,version).firstOrNull() ?: fail(missingStatus,"BASE_UNAVAILABLE","Versi tanaman tidak tersedia.")
 
     fun lock(plant: UUID): Revision {
         if (jdbc.queryForList("select id from plant_data.plant where id=? for update",plant).isEmpty())
@@ -38,4 +38,35 @@ class PlantRevisionStore(private val jdbc: JdbcTemplate, private val plants: Pla
         return head
     }
 
+    fun publish(item: Item,reviewer: Actor,head: Revision?,merged: MergePreview,decisions: Map<String,ObjectNode>,note: String): UUID {
+        val expected = merged.candidate.deepCopy()
+        val plant = plants.persist(expected,head)
+        val revision = UUID.randomUUID()
+        check(jdbc.update("""insert into plant_data.plant_revision
+            (id,plant_id,version,parent_id,type,contribution_id,attempt,author_id,reviewer_id,snapshot,changes,eco_id)
+            select ?,p.id,p.version,?,?,?,?,?,?,p.snapshot,?::jsonb,p.eco_id from plant_data.projection p
+            where p.id=? and p.version=? and p.snapshot=?::jsonb and p.candidates is null""",
+            revision,head?.id,item.kind,item.id,item.attempt,item.author,reviewer.id,encode(merged.changes),
+            plant,(head?.version ?: 0)+1,encode(expected))==1) { "Projection mismatch" }
+        if (head!=null) {
+            jdbc.update("""insert into plant_data.field_provenance
+                (revision_id,path,origin,verification,source_revision_id,verifier,verified_at,reason,evidence_ids)
+                select ?,path,origin,case when ? then 'NEEDS_REVIEW' else verification end,
+                source_revision_id,verifier,verified_at,reason,evidence_ids
+                from plant_data.field_provenance where revision_id=? and not jsonb_exists(?::jsonb,path)""",
+                revision,PlantFields.name in decisions,head.id,encode(decisions.keys))
+        }
+        if (head==null && "/json/difficulty" !in decisions && expected.at("/json/difficulty").isString) {
+            jdbc.update("""insert into plant_data.field_provenance(revision_id,path,origin,verification,source_revision_id)
+                values (?,'/json/difficulty','UNKNOWN','UNVERIFIED',?)""",revision,revision)
+        }
+        for ((path,decision) in decisions) {
+            if (expected.at(path).isMissingNode) continue
+            jdbc.update("""insert into plant_data.field_provenance
+                (revision_id,path,origin,verification,source_revision_id,verifier,verified_at,reason,evidence_ids)
+                values (?,?,?,?,?,?,now(),?,?::jsonb)""",revision,path,decision.text("origin"),decision.text("decision"),
+                revision,reviewer.id,note,encode(decision.path("evidenceIds")))
+        }
+        return plant
+    }
 }

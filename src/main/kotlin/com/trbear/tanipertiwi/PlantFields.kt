@@ -23,9 +23,24 @@ object PlantFields {
         val target = obj("""{"json":{}}""")
         for (path in published) {
             val value = source.at(path)
-            if (value.isValueNode && (path !in images || safeImage(value.asString("")))) write(target,path,value)
+            if (visible(path,value)) write(target,path,value)
         }
         return target
+    }
+
+    private fun visible(path:String,value:JsonNode) =
+        value.isValueNode && (path !in images || safeImage(value.asString("")))
+
+    fun publicChanges(changes:JsonNode) = json.createArrayNode().also { output ->
+        for (change in changes) {
+            val path=change.text("path")
+            if (path !in paths && path!=derived) continue
+            val entry=output.addObject().put("path",path).put("op",change.text("op"))
+            for (key in listOf("before","value")) {
+                val value=change.path(key)
+                if (visible(path,value)) entry.set(key,value)
+            }
+        }
     }
 
     fun safeUrl(value: String) = runCatching {
