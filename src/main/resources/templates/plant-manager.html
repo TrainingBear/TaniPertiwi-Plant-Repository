@@ -1,63 +1,31 @@
 <!doctype html>
-<html lang="en">
+<html lang="id">
 <head>
-    <meta charset="UTF-8">
-    <meta name="viewport" content="width=device-width,initial-scale=1">
-    <title>TaniPertiwi Plant Manager</title>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>Tanaman · Tani Pertiwi</title>
     <link rel="stylesheet" href="/plant-manager.css">
 </head>
 <body>
 <header>
-    <div><p class="eyebrow">TANI PERTIWI</p>
-        <h1>Plant manager</h1>
-        <p class="subtle">Mari kita bangun demi indonesia emas.</p></div>
-    <nav class="account-actions" aria-label="Account">
-        <a id="signIn" class="primary button-link" href="/oauth2/authorization/google">Sign in with Google to contribute</a>
-        <span id="signedInAs" class="account-name" hidden></span>
-        <form id="signOut" action="/logout" method="post" hidden>
-            <input id="logoutCsrf" type="hidden" name="_csrf">
-            <button type="submit">Sign out</button>
-        </form>
-        <a id="adminLink" class="button-link" href="/admin" hidden>Review contributions</a>
-        <button id="newPlant" class="primary" hidden>+ Suggest a plant</button>
-    </nav>
+    <a class="brand" href="/">Tani Pertiwi</a>
+    <nav id="account" aria-label="Akun"></nav>
 </header>
+<noscript>Aktifkan JavaScript lalu muat ulang untuk membuka katalog.</noscript>
+<p id="status" role="status" tabindex="-1">Memuat tanaman…</p>
 <main>
-    <aside><label class="search"><span>⌕</span><input id="search" placeholder="Search plants"></label>
-        <p id="count" class="subtle"></p>
-        <div id="plantList" class="plant-list"></div>
+    <aside>
+        <h1>Katalog tanaman</h1>
+        <label>Cari tanaman<input id="search" type="search" placeholder="Nama ilmiah atau nama umum"></label>
+        <p id="count" class="subtle" aria-live="polite"></p>
+        <div id="plantList" class="list"></div>
+        <nav aria-label="Unduh katalog">
+            <a href="/api/plant-database/export.json">Unduh JSON</a>
+            <a href="/api/plant-database/export.csv.zip">Unduh CSV</a>
+        </nav>
     </aside>
-<!--    <section id="empty" class="empty"><h2>Select a plant</h2>-->
-<!--        <p>Choose a plant from the list or create a new one.</p></section>-->
-    <form id="editor" hidden>
-        <div class="editor-top">
-            <div><p class="eyebrow" id="mode">EDIT PLANT</p>
-                <h2 id="title"></h2></div>
-            <div class="actions">
-                <button id="submit" class="primary">Send for review</button>
-            </div>
-        </div>
-        <p id="authNotice" class="auth-notice" hidden>Sign in with Google to suggest a change.</p>
-        <p id="message" role="status"></p>
-        <details open>
-            <summary>Profil tanaman</summary>
-            <div id="profile" class="fields"></div>
-        </details>
-        <details open>
-            <summary>Perawatan tanaman</summary>
-            <div id="care" class="fields"></div>
-        </details>
-        <details>
-            <summary>Sistem produk</summary>
-            <div id="product" class="fields"></div>
-        </details>
-        <details>
-            <summary>Metadata EcoCrop <span class="subtle">(55 kolom)</span></summary>
-            <div id="ecocrop" class="fields"></div>
-        </details>
-    </form>
+    <section id="content" tabindex="-1" aria-label="Detail tanaman"></section>
 </main>
-<template id="field"><label><span></span><input></label></template>
-<script src="/plant-manager.js"></script>
+<script type="module" src="/plant-manager.js"></script>
 </body>
 </html>

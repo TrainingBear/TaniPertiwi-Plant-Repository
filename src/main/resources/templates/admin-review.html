@@ -1,31 +1,29 @@
 <!doctype html>
-<html lang="en">
+<html lang="id">
 <head>
-    <meta charset="UTF-8">
-    <meta name="viewport" content="width=device-width,initial-scale=1">
-    <title>Review contributions · Tani Pertiwi</title>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>Usulan · Tani Pertiwi</title>
+    <link rel="stylesheet" href="/plant-manager.css">
     <link rel="stylesheet" href="/admin-review.css">
 </head>
 <body>
 <header>
-    <a href="/" class="wordmark">TANI PERTIWI</a>
-    <a href="/" class="back-link">Plant repository</a>
+    <a class="brand" href="/">Tani Pertiwi</a>
+    <nav id="account" aria-label="Akun"></nav>
 </header>
+<noscript>Aktifkan JavaScript lalu muat ulang untuk membuka usulan.</noscript>
+<p id="status" role="status" tabindex="-1">Memuat usulan…</p>
 <main>
-    <div class="page-heading">
-        <div>
-            <h1>Review plant contributions</h1>
-            <p>Compare each proposed record with the published plant before deciding.</p>
-        </div>
-        <div class="heading-actions">
-            <a href="/api/admin/contributions/export.json">JSON export</a>
-            <a href="/api/admin/contributions/export.csv">CSV export</a>
-            <button id="refresh" type="button">Refresh queue</button>
-        </div>
-    </div>
-    <p id="status" role="status" aria-live="polite">Loading contributions…</p>
-    <section id="queue" aria-label="Pending plant contributions"></section>
+    <aside>
+        <h1 id="heading">Usulan saya</h1>
+        <form id="filters"></form>
+        <div class="actions"><button id="refresh">Muat ulang</button><span id="count" aria-live="polite"></span></div>
+        <div id="queue" class="list"></div>
+        <nav id="exports" aria-label="Unduh arsip pribadi"></nav>
+    </aside>
+    <section id="content" tabindex="-1" aria-label="Detail usulan"></section>
 </main>
-<script src="/admin-review.js"></script>
+<script type="module" src="/admin-review.js"></script>
 </body>
 </html>
