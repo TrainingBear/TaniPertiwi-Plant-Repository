@@ -7,11 +7,12 @@ import org.springframework.web.bind.annotation.GetMapping
 import org.springframework.web.bind.annotation.RestController
 
 @RestController
-class SessionController {
+class SessionController(private val ledger: ContributionLedger) {
     @GetMapping("/api/session")
     fun session(authentication: Authentication?, csrfToken: CsrfToken): Map<String, Any?> {
         val user = authentication?.principal as? OAuth2User
         return mapOf(
+            "account" to authentication?.let { ledger.actor(it).id },
             "authenticated" to (user != null),
             "email" to user?.attributes?.get("email"),
             "name" to user?.attributes?.get("name"),

@@ -11,17 +11,18 @@ import java.util.zip.ZipEntry
 import java.util.zip.ZipOutputStream
 
 @Service
+@org.springframework.transaction.annotation.Transactional(readOnly=true,isolation=org.springframework.transaction.annotation.Isolation.REPEATABLE_READ)
 class PlantDatabaseExportService(private val database: PlantDatabase) {
     private val mapper: ObjectMapper = jsonMapper {}
 
     fun json(): Map<String, Any> = mapOf(
-        "plants" to database.plants(),
-        "ecocrop" to database.allEcoCrop()
+        "plants" to database.publicPlants(),
+        "ecocrop" to database.publicEcoCrop()
     )
 
     fun csvZip(): ByteArray {
-        val plants = database.plants()
-        val ecoRows = database.allEcoCrop()
+        val plants = database.publicPlants()
+        val ecoRows = database.publicEcoCrop()
         val plantCsv = csv(
             listOf("id", "scientific_name", "common_names", "care", "product_system", "record_json"),
             plants.map { plant -> listOf(
@@ -48,7 +49,7 @@ class PlantDatabaseExportService(private val database: PlantDatabase) {
 
     private fun csv(headers: List<String>, rows: List<List<String>>): String = StringWriter().use { writer ->
         CSVPrinter(writer, CSVFormat.DEFAULT.builder().setHeader(*headers.toTypedArray()).build()).use { printer ->
-            rows.forEach(printer::printRecord)
+            rows.forEach { printer.printRecord(it.map(::safeCell)) }
         }
         writer.toString()
     }

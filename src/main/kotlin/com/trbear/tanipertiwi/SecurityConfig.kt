@@ -22,13 +22,24 @@ class SecurityConfig(
     fun securityFilterChain(http: HttpSecurity, authoritiesMapper: GrantedAuthoritiesMapper): SecurityFilterChain {
         http.authorizeHttpRequests { rules ->
             rules.requestMatchers("/api/admin/**", "/admin", "/admin/**").hasRole("ADMIN")
-            rules.requestMatchers(HttpMethod.GET, "/**").permitAll()
-            rules.requestMatchers(HttpMethod.POST, "/api/contributions", "/api/images").authenticated()
+            rules.requestMatchers("/api/me/**", "/api/contributions", "/api/contributions/**", "/me").authenticated()
+            rules.requestMatchers(HttpMethod.GET, "/", "/api/session", "/api/plants", "/api/plants/**",
+                "/api/plant-database/export.json", "/api/plant-database/export.csv.zip", "/api/images/*",
+                "/api/id/complete/*", "/api/origin/complete/*", "/*.css", "/*.js", "/favicon.ico").permitAll()
+            rules.requestMatchers(HttpMethod.POST, "/api/images").authenticated()
             rules.requestMatchers(HttpMethod.POST, "/api/plants/**").denyAll()
             rules.requestMatchers(HttpMethod.PUT, "/api/plants/**").denyAll()
             rules.requestMatchers(HttpMethod.DELETE, "/api/plants/**").denyAll()
             rules.requestMatchers("/oauth2/**", "/login/**", "/error").permitAll()
             rules.anyRequest().denyAll()
+        }
+        http.exceptionHandling { errors ->
+            errors.defaultAuthenticationEntryPointFor({ _, response, _ ->
+                response.status = 401
+                response.contentType = "application/json"
+                response.writer.write("""{"code":"SESSION_REQUIRED","message":"Masuk untuk melanjutkan."}""")
+            },
+                org.springframework.security.web.servlet.util.matcher.PathPatternRequestMatcher.withDefaults().matcher("/api/**"))
         }
         http.oauth2Login { oauth ->
             oauth.userInfoEndpoint { userInfo -> userInfo.userAuthoritiesMapper(authoritiesMapper) }
@@ -43,11 +54,11 @@ class SecurityConfig(
     @Bean
     fun authoritiesMapper(): GrantedAuthoritiesMapper = GrantedAuthoritiesMapper { authorities ->
         val mapped = authorities.toMutableSet()
-        val email = authorities.filterIsInstance<OAuth2UserAuthority>()
-            .firstNotNullOfOrNull { it.attributes["email"] as? String }
-        val verified = authorities.filterIsInstance<OAuth2UserAuthority>()
-            .any { it.attributes["email_verified"] == true }
-        if (email != null && verified && email.lowercase() in adminEmails) {
+        val verifiedAdmin = authorities.filterIsInstance<OAuth2UserAuthority>().any {
+            val email = it.attributes["email"] as? String
+            it.attributes["email_verified"] == true && email != null && email.lowercase() in adminEmails
+        }
+        if (verifiedAdmin) {
             mapped += SimpleGrantedAuthority("ROLE_ADMIN")
         }
         mapped

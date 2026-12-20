@@ -13,84 +13,26 @@ import java.util.UUID
 class PlantDatabase(private val jdbc: JdbcTemplate) {
     private val mapper: ObjectMapper = jsonMapper {}
 
-    fun plants(): List<ObjectNode> = jdbc.query(
-        "SELECT id, version, legacy_payload::text AS payload FROM plant_data.plant ORDER BY lower(coalesce(scientific_name, '')), id"
-    ) { rs, _ ->
-        (mapper.readTree(rs.getString("payload")) as ObjectNode).also { it.put("id", rs.getString("id")); it.put("version", rs.getLong("version")) }
-    }
+    fun publicPlants(): List<ObjectNode> = jdbc.query(
+        """SELECT r.snapshot FROM plant_data.plant p JOIN plant_data.plant_revision r
+            ON (p.id,p.version)=(r.plant_id,r.version) ORDER BY lower(coalesce(p.scientific_name,'')),p.id"""
+    ) { rs, _ -> PlantFields.publicSnapshot(obj(rs.getString(1))).path("json") as ObjectNode }
 
-    fun searchPlants(term: String?): List<ObjectNode> {
-        val query = term?.trim().orEmpty()
-        if (query.isBlank()) return plants()
-        val pattern = "%$query%"
-        return jdbc.query(
-            """SELECT p.id, p.version, p.legacy_payload::text AS payload FROM plant_data.plant p
-               WHERE p.scientific_name ILIKE ? OR coalesce(p.family, '') ILIKE ?
-                  OR coalesce(p.difficulty, '') ILIKE ? OR coalesce(p.thumbnail, '') ILIKE ?
-                  OR EXISTS (SELECT 1 FROM plant_data.common_name n WHERE n.plant_id=p.id AND n.name ILIKE ?)
-               ORDER BY lower(coalesce(p.scientific_name, '')), p.id""",
-            { rs, _ -> (mapper.readTree(rs.getString("payload")) as ObjectNode).also { it.put("id", rs.getString("id")); it.put("version", rs.getLong("version")) } },
-            pattern, pattern, pattern, pattern, pattern
-        )
-    }
+    // General exports also retain unlinked source rows, unlike a mobile fixture.
+    fun publicEcoCrop(): List<ObjectNode> = jdbc.query(
+        """SELECT jsonb_build_object('ecocrop',source_payload) FROM plant_data.ecocrop_record
+            ORDER BY eco_port_code NULLS LAST,id"""
+    ) { rs, _ -> PlantFields.publicSnapshot(obj(rs.getString(1))).path("ecocrop") as? ObjectNode ?: json.createObjectNode() }
 
-    fun allEcoCrop(): List<ObjectNode> = jdbc.query(
-        "SELECT source_payload::text AS payload FROM plant_data.ecocrop_record ORDER BY eco_port_code NULLS LAST, id"
-    ) { rs, _ -> mapper.readTree(rs.getString("payload")) as ObjectNode }
-
-    fun plant(scientificName: String): ObjectNode? = jdbc.query(
-        "SELECT id, version, legacy_payload::text AS payload FROM plant_data.plant WHERE lower(scientific_name) = lower(?) LIMIT 1",
-        { rs, _ -> (mapper.readTree(rs.getString("payload")) as ObjectNode).also { it.put("id", rs.getString("id")); it.put("version", rs.getLong("version")) } },
-        scientificName
-    ).firstOrNull()
-
-    fun plantById(id: String): ObjectNode? = jdbc.query(
-        "SELECT id, version, legacy_payload::text AS payload FROM plant_data.plant WHERE id = ?::uuid",
-        { rs, _ -> (mapper.readTree(rs.getString("payload")) as ObjectNode).also { it.put("id", rs.getString("id")); it.put("version", rs.getLong("version")) } },
-        id
-    ).firstOrNull()
-
-    fun plantForUpdate(id: String): ObjectNode? = jdbc.query(
-        "SELECT id, version, legacy_payload::text AS payload FROM plant_data.plant WHERE id = ?::uuid FOR UPDATE",
-        { rs, _ -> (mapper.readTree(rs.getString("payload")) as ObjectNode).also { it.put("id", rs.getString("id")); it.put("version", rs.getLong("version")) } },
-        id
-    ).firstOrNull()
-
-    fun plantVersion(id: String): Long? = jdbc.query(
-        "SELECT version FROM plant_data.plant WHERE id = ?::uuid", { rs, _ -> rs.getLong(1) }, id
-    ).firstOrNull()
-
-    fun plantByCommonName(commonName: String): ObjectNode? = jdbc.query(
-        """SELECT p.id, p.version, p.legacy_payload::text AS payload
-           FROM plant_data.plant p JOIN plant_data.common_name n ON n.plant_id = p.id
-           WHERE n.name = ? ORDER BY n.is_primary DESC LIMIT 1""",
-        { rs, _ -> (mapper.readTree(rs.getString("payload")) as ObjectNode).also { it.put("id", rs.getString("id")); it.put("version", rs.getLong("version")) } },
-        commonName
-    ).firstOrNull()
-
-    fun ecoFor(plant: ObjectNode): ObjectNode? {
-        val id = plant.path("id").asString()
-        return jdbc.query(
-            "SELECT source_payload::text AS payload FROM plant_data.ecocrop_record WHERE plant_id = ?::uuid ORDER BY id LIMIT 1",
-            { rs, _ -> mapper.readTree(rs.getString("payload")) as ObjectNode }, id
-        ).firstOrNull()
-    }
-
-    fun emptyEcoCrop(): ObjectNode = mapper.createObjectNode().also { row -> ECO_HEADERS.forEach { row.put(it, "") } }
-
-    @Transactional
-    fun save(plant: ObjectNode, eco: ObjectNode, originalPlant: ObjectNode? = null): ObjectNode {
-        val scientificName = plant.path("nama_ilmiah").asString("").trim()
-        require(scientificName.isNotBlank()) { "Scientific name is required" }
-        val id = originalPlant?.path("id")?.asString()?.takeIf(String::isNotBlank)?.let(UUID::fromString) ?: UUID.randomUUID()
-        val oldVersion = originalPlant?.let { plantVersion(id.toString()) }
-        if (originalPlant != null && oldVersion == null) throw NoSuchElementException("Plant not found")
-        val nextVersion = (oldVersion ?: 0L) + 1L
-        plant.put("nama_ilmiah", scientificName)
+    /** Caller has locked and verified the head, including the exact source binding. */
+    internal fun persist(candidate: ObjectNode, head: Revision?): UUID {
+        val plant = candidate.path("json") as ObjectNode
+        val scientificName = plant.text("nama_ilmiah")
+        val id = head?.plant ?: UUID.randomUUID()
         plant.put("id", id.toString())
-        plant.put("version", nextVersion)
-        plant.put("needs_scientific_name", false)
-        eco.put("ScientificName", scientificName)
+        plant.put("version", (head?.version ?: 0) + 1)
+        if (head == null || head.snapshot.at("/json/nama_ilmiah") != plant.path("nama_ilmiah"))
+            plant.put("needs_scientific_name", false)
         val encoded = mapper.writeValueAsString(plant)
         jdbc.update(
             """INSERT INTO plant_data.plant
@@ -113,14 +55,9 @@ class PlantDatabase(private val jdbc: JdbcTemplate) {
         replaceCare(id, plant.path("plant_care") as? ObjectNode)
         replaceProductSystem(id, plant.path("product_system") as? ObjectNode)
         replaceAttributes(id, plant)
-        saveEco(id, scientificName, eco)
-        return plant
-    }
-
-    @Transactional
-    fun delete(scientificName: String) {
-        val plant = plant(scientificName) ?: throw NoSuchElementException("Plant not found")
-        jdbc.update("DELETE FROM plant_data.plant WHERE id = ?::uuid", plant.path("id").asString())
+        val eco = candidate.path("ecocrop") as? ObjectNode
+        if (eco != null && eco != head?.snapshot?.path("ecocrop")) saveEco(id,scientificName,eco,head?.eco)
+        return id
     }
 
     @Transactional
@@ -131,7 +68,6 @@ class PlantDatabase(private val jdbc: JdbcTemplate) {
         val scientific = text(plant, "nama_ilmiah")
         val missingScientificName = scientific.isNullOrBlank()
         plant.put("needs_scientific_name", missingScientificName)
-        plant.put("version", 1)
         jdbc.update(
             """INSERT INTO plant_data.plant(id, scientific_name, scientific_name_missing, family, genus, kingdom, taxon, category, difficulty,
             description, ph, temperature, min_harvest, max_harvest, fullsize, thumbnail, prune_guide, legacy_payload)
@@ -158,7 +94,7 @@ class PlantDatabase(private val jdbc: JdbcTemplate) {
             id.toString(), ecoCode?.takeIf(String::isNotBlank), scientific, plantId, mapper.writeValueAsString(row)
         )
         val sql = "INSERT INTO plant_data.ecocrop_attribute(record_id, attribute_key, value) VALUES (?::uuid, ?, ?)"
-        jdbc.batchUpdate(sql, row.properties().map { arrayOf<Any?>(id.toString(), it.key, it.value.asString()) })
+        jdbc.batchUpdate(sql, row.properties().map { arrayOf<Any?>(id.toString(), it.key, it.value.asString("")) })
     }
 
     fun markImported(source: String, count: Int) {
@@ -189,7 +125,7 @@ class PlantDatabase(private val jdbc: JdbcTemplate) {
 
     private fun replaceProductSystem(id: UUID, systems: ObjectNode?) {
         jdbc.update("DELETE FROM plant_data.product_system WHERE plant_id = ?", id)
-        systems?.properties()?.forEach { jdbc.update("INSERT INTO plant_data.product_system(plant_id, system_key, description) VALUES (?, ?, ?)", id, it.key, it.value.asString()) }
+        systems?.properties()?.forEach { jdbc.update("INSERT INTO plant_data.product_system(plant_id, system_key, description) VALUES (?, ?, ?)", id, it.key, it.value.asString("")) }
     }
 
     private fun replaceAttributes(id: UUID, plant: ObjectNode) {
@@ -200,9 +136,8 @@ class PlantDatabase(private val jdbc: JdbcTemplate) {
         }
     }
 
-    private fun saveEco(id: UUID, scientific: String, eco: ObjectNode) {
-        val existing = jdbc.query("SELECT id FROM plant_data.ecocrop_record WHERE plant_id = ?::uuid LIMIT 1", { rs, _ -> rs.getString(1) }, id.toString()).firstOrNull()
-        val recordId = existing ?: UUID.randomUUID().toString()
+    private fun saveEco(id: UUID, scientific: String, eco: ObjectNode, existing: UUID?) {
+        val recordId = existing ?: UUID.randomUUID()
         val ecoPortCode = text(eco, "EcoPortCode")?.takeIf(String::isNotBlank)
         if (existing == null) jdbc.update(
             "INSERT INTO plant_data.ecocrop_record(id, eco_port_code, scientific_name, plant_id, source_payload) VALUES (?::uuid, ?, ?, ?::uuid, ?::jsonb)",
@@ -212,7 +147,7 @@ class PlantDatabase(private val jdbc: JdbcTemplate) {
             ecoPortCode, scientific, mapper.writeValueAsString(eco), recordId
         )
         jdbc.update("DELETE FROM plant_data.ecocrop_attribute WHERE record_id=?::uuid", recordId)
-        jdbc.batchUpdate("INSERT INTO plant_data.ecocrop_attribute(record_id, attribute_key, value) VALUES (?::uuid, ?, ?)", eco.properties().map { arrayOf<Any?>(recordId, it.key, it.value.asString()) })
+        jdbc.batchUpdate("INSERT INTO plant_data.ecocrop_attribute(record_id, attribute_key, value) VALUES (?::uuid, ?, ?)", eco.properties().map { arrayOf<Any?>(recordId, it.key, it.value.asString("")) })
     }
 
     private fun text(node: ObjectNode, name: String): String? = node.get(name)?.takeUnless { it.isNull }?.asString()
