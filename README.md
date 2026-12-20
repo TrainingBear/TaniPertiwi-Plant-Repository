@@ -45,6 +45,18 @@ GOOGLE_CLIENT_SCOPE=openid,email,profile
 TANI_ADMIN_EMAILS=admin@example.com
 ```
 
-Every authenticated Google account can submit a plant contribution. Only verified emails listed in `TANI_ADMIN_EMAILS` can open `/admin` and approve or reject contributions. Published plant records change only when an administrator approves a proposal. Proposals store a full record snapshot and the plant version they were based on; stale proposals require an explicit administrator approval against the current version.
+Every Google account can submit corrections from the catalog and follow them at `/me`. Only verified allowlisted administrators can access `/admin`. An independent reviewer must claim the submission, inspect the current field comparison and evidence, and approve that preview. Configure at least two independent verified administrator accounts before accepting an administrator's own submissions or selective reverts. Self-review is always denied.
 
-Plant data exports are available at `/api/plant-database/export.json` and `/api/plant-database/export.csv.zip`. The latter contains `plants.csv` and `ecocrop.csv`. Administrators can export contribution history from the review page as JSON or CSV.
+## Contributions and history
+
+The editor sends explicit field operations against a numbered base. Omitted fields survive. Changes to scientific values, care and images require a source with a locator and context. Use “Tambah sumber” to attach more references and select the fields each one supports. A reviewer must verify the applied claims. If another correction lands first, reload the comparison before deciding. Conflicting values require author action. A revision never overwrites a later independent correction. Rejection, withdrawal and discussion stay private. Drafts use tab-local session storage scoped to the account.
+
+For a JSON client, fetch `/api/session` and send its CSRF token as `X-XSRF-TOKEN` with the session cookie. Use a unique `Idempotency-Key` on every command and reuse it only for an identical retry. POST to `/api/contributions` with kind, title, description, operations and references. UPDATE also needs plantId and baseVersion. Use the latest attempt and sequence from the detail response on workflow commands. The assigned admin obtains a 15-minute approval token from `/api/admin/contributions/{id}/diff`. An expired or stale comparison must be reviewed again.
+
+The public catalog includes contributor counts and links to `/api/plants/by-id/{pid}/revisions`. Public downloads remain at `/api/plant-database/export.json` and `/api/plant-database/export.csv.zip` (plants.csv and ecocrop.csv). Private administrator exports at `/api/admin/contributions/export.json` and `/api/admin/contributions/export.csv` include identities, attempts and discussions. Never distribute them with a public dataset.
+
+## Upgrade and verification
+
+Read [the migration, recovery and verification notes](docs/contributions.md) before upgrading. V2 runs after V1. On startup the importer and baseline reconciliation share an advisory lock and transaction. Existing plants begin history at their actual version. Legacy decisions do not create invented revisions. Unknown owners and targets remain quarantined.
+
+Use JDK 21 with Docker for `./gradlew clean test`. Tests start PostgreSQL 17 through Testcontainers. Without Docker, point `TEST_PG_BIN` at a local PostgreSQL 17 bin directory containing initdb and pg_ctl. The test process creates and removes its own password-protected cluster. Test identities and imports are synthetic. To include the Firefox walkthrough set `GECKODRIVER` to the absolute path of Mozilla's driver and install Firefox and Python 3. To repeat the complete walkthrough at 360 CSS pixels, install Python `websocket-client==1.8.0` and set `FIREFOX_MOBILE=1` before running the tests. The release check generates an unpublished synthetic compatibility sample under `build/compatibility/`. It never writes Android assets.
