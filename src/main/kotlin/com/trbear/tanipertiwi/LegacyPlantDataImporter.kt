@@ -15,13 +15,20 @@ import java.nio.charset.StandardCharsets
 @Component
 class LegacyPlantDataImporter(
     private val database: PlantDatabase,
-    private val datasets: DatasetService
+    private val datasets: DatasetService,
+    private val backfill: ContributionBackfill
 ) : ApplicationRunner {
     private val mapper: ObjectMapper = jsonMapper {}
 
     @Transactional
     override fun run(args: ApplicationArguments) {
-        if (database.wasImported("plants.json + EcoCrop_DB.csv")) return
+        backfill.lock()
+        val fresh = !database.wasImported("plants.json + EcoCrop_DB.csv")
+        if (fresh) importFiles()
+        backfill.run(fresh)
+    }
+
+    private fun importFiles() {
         val plants = mapper.readTree(datasets.resolve("plants.json").toFile()) as? ArrayNode
             ?: error("plants.json must contain an array")
         plants.forEach { database.importPlant(it as ObjectNode) }
