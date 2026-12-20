@@ -51,23 +51,20 @@ async function initAdminReview() {
         label.append(note);
         const reject = node('button', 'Reject', 'reject');
         reject.type = 'button';
-        reject.onclick = () => review(item, 'reject', false, note.value, reject, approve);
-        const approve = node('button', item.status === 'STALE' ? 'Approve against current record' : 'Approve', 'approve');
+        reject.onclick = () => review(item, 'reject', note.value, reject, approve);
+        const approve = node('button', 'Setujui', 'approve');
         approve.type = 'button';
-        approve.onclick = () => {
-            if (item.status === 'STALE' && !confirm('This proposal was made against an older version. Apply the full proposed record over the currently published version?')) return;
-            review(item, 'approve', item.status === 'STALE', note.value, approve, reject);
-        };
+        approve.disabled = true;
+        approve.title = 'Persetujuan ditutup selama migrasi riwayat.';
         form.append(label, reject, approve);
         card.append(form);
         return card;
     }
 
-    async function review(item, decision, approveStale, note, primary, secondary) {
+    async function review(item, decision, note, primary, secondary) {
         primary.disabled = secondary.disabled = true;
         try {
-            const query = approveStale ? '?approveStale=true' : '';
-            const result = await request(`/api/admin/contributions/${encodeURIComponent(item.id)}/${decision}${query}`, {
+            const result = await request(`/api/admin/contributions/${encodeURIComponent(item.id)}/${decision}`, {
                 method: 'POST',
                 headers: {'Content-Type': 'application/json'},
                 body: JSON.stringify({note})
@@ -77,7 +74,7 @@ async function initAdminReview() {
         } catch (error) {
             status.textContent = `Could not review contribution: ${error.message}`;
             status.className = 'error';
-            primary.disabled = secondary.disabled = false;
+            primary.disabled = false;
         }
     }
 

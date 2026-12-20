@@ -29,7 +29,7 @@ import org.springframework.test.web.servlet.result.MockMvcResultMatchers.status
 class UtilitiesControllerTests(
     @Autowired private val mockMvc: MockMvc,
     @Autowired private val objectMapper: ObjectMapper
-) {
+) : PostgresFixture() {
     @Test
     fun `all utility enum endpoints return their corresponding values`() {
         val resources = listOf(
@@ -50,11 +50,11 @@ class UtilitiesControllerTests(
 
         resources.forEach { (resource, entries) ->
             assertResponse("/api/id/complete/$resource", entries.map { it.translation })
-            assertResponse("/api/origin/complete/$resource", entries.map { it.origin })
+            assertResponse("/api/origin/complete/$resource", entries.map { mapOf("first" to it.translation,"second" to it.origin) })
         }
     }
 
-    private fun assertResponse(path: String, expected: List<String>) {
+    private fun assertResponse(path: String, expected: List<*>) {
         mockMvc.perform(get(path))
             .andExpect(status().isOk)
             .andExpect(content().json(objectMapper.writeValueAsString(expected)))

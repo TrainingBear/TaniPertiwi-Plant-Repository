@@ -13,7 +13,8 @@ import java.util.UUID
 @Service
 class PlantContributionService(
     private val jdbc: JdbcTemplate,
-    private val plants: PlantDatabase
+    private val plants: PlantDatabase,
+    @org.springframework.beans.factory.annotation.Value("\${tani.legacy-review-enabled:false}") private val reviewEnabled: Boolean
 ) {
     private val mapper: ObjectMapper = jsonMapper {}
 
@@ -94,7 +95,8 @@ class PlantContributionService(
     }
 
     @Transactional
-    fun review(id: String, approve: Boolean, reviewer: String, note: String? = null, approveStale: Boolean = false): Map<String, Any?> {
+    fun review(id: String, approve: Boolean, reviewer: String, note: String? = null): Map<String, Any?> {
+        if (approve && !reviewEnabled) throw ResponseStatusException(HttpStatus.SERVICE_UNAVAILABLE, "Review is paused during migration")
         val contributionId = try { UUID.fromString(id) } catch (_: IllegalArgumentException) {
             throw ResponseStatusException(HttpStatus.BAD_REQUEST, "Invalid contribution id")
         }
@@ -104,7 +106,7 @@ class PlantContributionService(
             { rs, _ ->
                 val version = rs.getLong("base_version").let { if (rs.wasNull()) null else it }
                 ContributionRow(rs.getString("plant_id"), rs.getString("status"), version, rs.getString("proposal"))
-            }, contributionId.toString()
+            }, contributionId
         ).firstOrNull() ?: throw ResponseStatusException(HttpStatus.NOT_FOUND, "Contribution not found")
 
         if (contribution.status !in setOf("PENDING", "STALE")) {
@@ -121,7 +123,7 @@ class PlantContributionService(
         val current = contribution.plantId?.let(plants::plantForUpdate)
         val currentVersion = contribution.plantId?.let(plants::plantVersion)
         val isStale = (contribution.plantId != null && current == null) || currentVersion != contribution.baseVersion
-        if (isStale && !approveStale) {
+        if (isStale) {
             jdbc.update("UPDATE contributions.plant_contribution SET status='STALE' WHERE id=?", contributionId)
             return mapOf("id" to id, "status" to "STALE")
         }

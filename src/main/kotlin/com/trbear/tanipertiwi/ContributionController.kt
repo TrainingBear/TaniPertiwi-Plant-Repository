@@ -47,10 +47,11 @@ class ContributionController(
     fun approve(
         @PathVariable id: String,
         authentication: Authentication,
-        @RequestParam(defaultValue = "false") approveStale: Boolean,
+        @RequestParam(required = false) approveStale: String?,
         @RequestBody(required = false) body: ReviewRequest?
     ): ResponseEntity<Map<String, Any?>> {
-        val result = contributions.review(id, true, authentication.name, body?.note, approveStale)
+        if (approveStale != null || body?.approveStale != null) return ResponseEntity.status(409).body(mapOf("code" to "CLIENT_REFRESH_REQUIRED"))
+        val result = contributions.review(id, true, authentication.name, body?.note)
         return ResponseEntity.status(if (result["status"] == "STALE") HttpStatus.CONFLICT else HttpStatus.OK).body(result)
     }
 
@@ -62,4 +63,4 @@ class ContributionController(
     ) = contributions.review(id, false, authentication.name, body?.note)
 }
 
-data class ReviewRequest(val note: String? = null)
+data class ReviewRequest(val note: String? = null, val approveStale: Boolean? = null)

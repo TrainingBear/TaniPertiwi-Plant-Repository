@@ -208,7 +208,7 @@ class PlantDatabase(private val jdbc: JdbcTemplate) {
             "INSERT INTO plant_data.ecocrop_record(id, eco_port_code, scientific_name, plant_id, source_payload) VALUES (?::uuid, ?, ?, ?::uuid, ?::jsonb)",
             recordId, ecoPortCode, scientific, id.toString(), mapper.writeValueAsString(eco)
         ) else jdbc.update(
-            "UPDATE plant_data.ecocrop_record SET eco_port_code=?, scientific_name=?, source_payload=?, updated_at=now() WHERE id=?::uuid",
+            "UPDATE plant_data.ecocrop_record SET eco_port_code=?, scientific_name=?, source_payload=?::jsonb, updated_at=now() WHERE id=?::uuid",
             ecoPortCode, scientific, mapper.writeValueAsString(eco), recordId
         )
         jdbc.update("DELETE FROM plant_data.ecocrop_attribute WHERE record_id=?::uuid", recordId)

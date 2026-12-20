@@ -1,13 +1,14 @@
 package com.trbear.tanipertiwi
 
 import org.springframework.stereotype.Service
+import org.springframework.beans.factory.annotation.Value
 import java.io.IOException
 import java.nio.file.Files
 import java.nio.file.Path
 
 @Service
-class DatasetService {
-    private val dataDirectory: Path = Path.of("data").toAbsolutePath().normalize()
+class DatasetService(@Value("\${tani.data-directory:data}") root: String) {
+    private val dataDirectory: Path = Path.of(root).toAbsolutePath().normalize()
 
     init {
         Files.createDirectories(dataDirectory)
