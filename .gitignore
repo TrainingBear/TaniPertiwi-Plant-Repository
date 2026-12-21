@@ -41,3 +41,8 @@ out/
 
 # Python browser walkthrough
 __pycache__/
+
+# Browser tests
+node_modules/
+test-results/
+playwright-report/

@@ -53,7 +53,7 @@ class Browser:
                 if v: return v
             except urllib.error.URLError: pass
             time.sleep(.1)
-        raise AssertionError(self.js('return document.body.innerText.slice(-1600)'))
+        raise AssertionError(self.js('return document.body?.innerText.slice(-1600) ?? document.readyState'))
     def go(self,url): self.call('POST','/url',{'url':url})
     def confirm(self,expected):
         def prompt():
@@ -73,7 +73,10 @@ class Browser:
     def click(self,selector):
         def dispatch():
             try:
-                self.call('POST','/element/'+self.element(selector)+'/click',{})
+                element = self.element(selector)
+                # WebDriver scrolls to the viewport edge without accounting for a sticky action bar.
+                self.js('document.querySelector(arguments[0]).scrollIntoView({block:"center"})',selector)
+                self.call('POST','/element/'+element+'/click',{})
                 return True
             except RuntimeError as e:
                 if 'stale element reference' in str(e): return False
@@ -83,6 +86,8 @@ class Browser:
         el=self.element(selector)
         self.call('POST','/element/'+el+'/clear',{})
         self.call('POST','/element/'+el+'/value',{'text':value})
-    def has(self,text): return self.wait(lambda:self.js('return document.body.innerText.includes(arguments[0])',text))
+    def has(self, text):
+        # A navigation can replace the document between WebDriver polls.
+        return self.wait(lambda: self.js('return document.body?.innerText.includes(arguments[0]) ?? false', text))
     def keyboard(self,key):
         self.call('POST','/actions',{'actions':[{'type':'key','id':'keys','actions':[{'type':'keyDown','value':key},{'type':'keyUp','value':key}]}]})

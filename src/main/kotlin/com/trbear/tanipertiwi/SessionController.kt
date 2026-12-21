@@ -14,6 +14,12 @@ class SessionController(private val ledger: ContributionLedger) {
         return mapOf(
             "account" to authentication?.let { ledger.actor(it).id },
             "authenticated" to (user != null),
+            // Supported protocols. Role and assignment checks still apply to each command.
+            "capabilities" to mapOf(
+                "typedContributions" to (user != null),
+                "privateImages" to (user != null),
+                "review" to (user != null)
+            ),
             "email" to user?.attributes?.get("email"),
             "name" to user?.attributes?.get("name"),
             "admin" to (authentication?.authorities?.any { it.authority == "ROLE_ADMIN" } == true),

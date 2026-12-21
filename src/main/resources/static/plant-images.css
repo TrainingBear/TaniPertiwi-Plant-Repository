@@ -1,0 +1,17 @@
+.image-tools { display: grid; gap: .75rem; justify-items: start; margin-top: .75rem }
+.image-frame {
+    display: grid; place-items: center; width: 100%; height: 12rem; color: var(--muted);
+    background-color: var(--canvas); border-radius: .5rem; overflow: hidden;
+    font-size: .875rem; text-align: center;
+}
+.image-frame.thumbnail { width: 7rem; height: 7rem }
+.image-frame img { width: 100%; height: 100%; object-fit: contain; min-height: 0 }
+.image-frame.thumbnail img { object-fit: cover }
+.image-tools .actions { justify-content: flex-start; max-width: 100% }
+.image-tools label {
+    position: relative; color: var(--action); font-size: 1rem; line-height: 1.5; padding: .6875rem .875rem;
+    border: 1px solid var(--control); border-radius: .5rem; background: var(--surface);
+}
+.image-tools label:focus-within { outline: 3px solid var(--focus); outline-offset: 3px }
+.image-tools input[type=file] { position: absolute; inset: 0; height: 100%; opacity: 0; cursor: pointer }
+.image-tools p:empty { display: none }

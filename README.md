@@ -8,6 +8,8 @@ Start PostgreSQL with `docker compose up -d postgres`. The local defaults are da
 
 ## Run the whole application with Docker
 
+In IntelliJ IDEA, configure a Docker connection named `Docker` under **Settings → Build, Execution, Deployment → Docker**. Stop any Spring Boot run using port 8080, then select **TaniPertiwi Docker Compose** in the run menu and click **Run**. Compose starts PostgreSQL, waits for it to accept TCP connections, and starts the app at <http://localhost:8080>. This run configuration publishes PostgreSQL on `127.0.0.1:5433` so it can run alongside a local database on port 5432.
+
 Install Docker Desktop (or Docker Engine with the Compose plugin), then open a terminal in this repository and run:
 
 ```sh
@@ -60,3 +62,17 @@ The public catalog includes contributor counts and links to `/api/plants/by-id/{
 Read [the migration, recovery and verification notes](docs/contributions.md) before upgrading. V2 runs after V1. On startup the importer and baseline reconciliation share an advisory lock and transaction. Existing plants begin history at their actual version. Legacy decisions do not create invented revisions. Unknown owners and targets remain quarantined.
 
 Use JDK 21 with Docker for `./gradlew clean test`. Tests start PostgreSQL 17 through Testcontainers. Without Docker, point `TEST_PG_BIN` at a local PostgreSQL 17 bin directory containing initdb and pg_ctl. The test process creates and removes its own password-protected cluster. Test identities and imports are synthetic. To include the Firefox walkthrough set `GECKODRIVER` to the absolute path of Mozilla's driver and install Firefox and Python 3. To repeat the complete walkthrough at 360 CSS pixels, install Python `websocket-client==1.8.0` and set `FIREFOX_MOBILE=1` before running the tests. The release check generates an unpublished synthetic compatibility sample under `build/compatibility/`. It never writes Android assets.
+
+## Plant editor browser tests
+
+Install Node.js and use the pinned development dependencies. Playwright intercepts the isolated loopback URL and serves the checked-out HTML, CSS and JavaScript with synthetic API fixtures. It requires no running Spring server.
+
+```sh
+npm ci
+npx --no-install playwright install chromium --only-shell
+node --test tests/ui/*.test.mjs
+npx --no-install playwright test tests/ui/plant-editor.spec.js tests/ui/images.spec.js tests/ui/review.spec.js
+CAPTURE=1 npx --no-install playwright test tests/ui/plant-editor.spec.js tests/ui/review.spec.js
+```
+
+The capture command updates [the visual matrix](docs/plant-editor/README.md). Run the Gradle suite with `GECKODRIVER` and `FIREFOX_MOBILE=1` for the independent author and reviewer walkthrough against disposable PostgreSQL.

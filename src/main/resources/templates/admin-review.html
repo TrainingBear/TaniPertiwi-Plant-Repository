@@ -2,23 +2,27 @@
 <html lang="id">
 <head>
     <meta charset="utf-8">
-    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
     <title>Usulan · Tani Pertiwi</title>
-    <link rel="stylesheet" href="/plant-manager.css">
+    <link rel="stylesheet" href="/plant-ui.css">
     <link rel="stylesheet" href="/admin-review.css">
 </head>
 <body>
-<header>
+<a class="skip" href="#main">Lewati navigasi</a>
+<header><div class="wrap">
     <a class="brand" href="/">Tani Pertiwi</a>
     <nav id="account" aria-label="Akun"></nav>
-</header>
+</div></header>
 <noscript>Aktifkan JavaScript lalu muat ulang untuk membuka usulan.</noscript>
-<p id="status" role="status" tabindex="-1">Memuat usulan…</p>
-<main>
-    <aside>
-        <h1 id="heading">Usulan saya</h1>
+<div id="status" role="status" tabindex="-1">Memuat usulan…</div>
+<main class="wrap" id="main" tabindex="-1">
+    <h1 id="heading">Usulan saya</h1>
+    <aside aria-label="Daftar usulan">
         <form id="filters"></form>
-        <div class="actions"><button id="refresh">Muat ulang</button><span id="count" aria-live="polite"></span></div>
+        <div class="actions">
+            <button type="button" id="refresh">Muat ulang</button>
+            <span id="count" aria-live="polite"></span>
+        </div>
         <div id="queue" class="list"></div>
         <nav id="exports" aria-label="Unduh arsip pribadi"></nav>
     </aside>

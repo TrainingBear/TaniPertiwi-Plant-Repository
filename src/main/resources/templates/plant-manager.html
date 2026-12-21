@@ -2,29 +2,35 @@
 <html lang="id">
 <head>
     <meta charset="utf-8">
-    <meta name="viewport" content="width=device-width, initial-scale=1">
-    <title>Tanaman · Tani Pertiwi</title>
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+    <title>Daftar tanaman · Tani Pertiwi</title>
+    <link rel="stylesheet" href="/plant-ui.css">
     <link rel="stylesheet" href="/plant-manager.css">
 </head>
 <body>
-<header>
+<a class="skip" href="#main">Lewati navigasi</a>
+<header><div class="wrap">
     <a class="brand" href="/">Tani Pertiwi</a>
     <nav id="account" aria-label="Akun"></nav>
-</header>
+</div></header>
 <noscript>Aktifkan JavaScript lalu muat ulang untuk membuka katalog.</noscript>
-<p id="status" role="status" tabindex="-1">Memuat tanaman…</p>
-<main>
-    <aside>
-        <h1>Katalog tanaman</h1>
-        <label>Cari tanaman<input id="search" type="search" placeholder="Nama ilmiah atau nama umum"></label>
-        <p id="count" class="subtle" aria-live="polite"></p>
+<main class="wrap" id="main" tabindex="-1">
+    <div id="message" role="status" tabindex="-1"></div>
+    <section id="catalog">
+        <div class="actions">
+            <h1>Daftar tanaman</h1>
+            <a id="newPlant" class="primary" href="#new" hidden>Usulkan tanaman baru</a>
+        </div>
+        <label for="search">Cari tanaman</label>
+        <input id="search" type="search" placeholder="Nama ilmiah atau nama umum">
+        <p id="count" class="subtle" aria-live="polite">Memuat tanaman…</p>
         <div id="plantList" class="list"></div>
         <nav aria-label="Unduh katalog">
             <a href="/api/plant-database/export.json">Unduh JSON</a>
             <a href="/api/plant-database/export.csv.zip">Unduh CSV</a>
         </nav>
-    </aside>
-    <section id="content" tabindex="-1" aria-label="Detail tanaman"></section>
+    </section>
+    <section id="content" tabindex="-1" aria-label="Detail tanaman" hidden></section>
 </main>
 <script type="module" src="/plant-manager.js"></script>
 </body>

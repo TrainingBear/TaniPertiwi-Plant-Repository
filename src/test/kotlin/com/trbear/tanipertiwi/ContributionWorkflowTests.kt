@@ -22,6 +22,20 @@ open class ReviewFixture : HttpFixture() {
 }
 
 class ContributionWorkflowTests : ReviewFixture() {
+    @Test fun `T10 approved links follow the accepted revision even after another publication`() {
+        val pid = plant()
+        val id = submit(edit(pid))
+        val url = "/api/contributions/$id"
+        assertFalse(read(url, "author").hasNonNull("approvedVersion"))
+        approve(id)
+        approve(submit(edit(pid, "/ecocrop/TMIN", "12", 13), "other"))
+
+        val receipt = read(url, "author")
+        assertEquals(14, receipt.path("headVersion").asInt())
+        assertEquals(13, receipt.path("approvedVersion").asInt(-1))
+        assertEquals(13, detail(id).path("approvedVersion").asInt(-1))
+    }
+
     @Test fun `C07 feedback belongs to one immutable attempt`() {
         val pid=plant()
         val data=edit(pid)

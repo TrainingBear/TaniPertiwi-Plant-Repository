@@ -1,9 +1,51 @@
-#filters details { border: 0; padding: 0 }
-#filters summary { font-size: .95rem }
+main.wrap, aside, #filters { display: grid; align-items: start; gap: 1rem }
+#filters details { border-bottom: 1px solid var(--rule) }
+#filters details label { margin-block: .75rem }
+#queue { overflow: auto; scroll-padding: .5rem }
 #queue a { text-decoration: none }
 #queue a strong { text-decoration: underline; text-underline-offset: .2em }
 #queue > p { padding: 1rem }
 #queue :focus-visible { outline-offset: -4px }
-#queue button { margin: .7rem }
-pre { white-space: pre-wrap; font-size: .88rem; max-height: 45vh; overflow: auto }
+#queue button { margin: 1rem }
+#content { container-type: inline-size }
+#content > * + :not(:empty) { margin-top: 1rem }
+#content > .subtle { margin-top: .5rem }
+#content > a { display: inline-flex; min-height: 2.75rem; align-items: center; margin-right: .75rem }
+#content > a:last-child { margin-right: 0 }
+#content > .actions { justify-content: start }
+#content > button + button { margin-left: .75rem }
+#content details { border-top: 1px solid var(--rule) }
+#content details > * + * { display: block; margin-top: .5rem }
+#content p { white-space: pre-line }
+#content .warning > p, #content .decision > p { margin-top: .5rem }
+pre { white-space: pre-wrap; font-size: .875rem; max-height: 45vh; overflow: auto }
+.comparison { padding-bottom: 0 }
 .comparison a, .comparison small { display: block; margin-top: .5rem }
+.comparison .check { margin-top: .75rem }
+.comparison dl { grid-template-columns: minmax(0,1fr); gap: .5rem }
+.comparison dd { font-weight: 600 }
+@container (min-width: 32rem) {
+    .comparison dl { grid-template-columns: none; grid-auto-flow: column; grid-auto-columns: minmax(0,1fr); gap: 1rem }
+}
+@media (width < 60rem) {
+    main.wrap { max-width: 45rem }
+    main.selected aside, main:not(.selected) #content { display: none }
+    main.selected #heading { position: absolute; width: 1px; height: 1px; clip-path: inset(50%); overflow: hidden }
+    #content > a { margin-right: 0 }
+    #content > #backToQueue { display: flex; width: fit-content; font-weight: 600; margin-top: 0 }
+    #content > h2 { margin-top: .5rem }
+    #content > button + button { margin-left: 0; display: block }
+}
+@media (min-width: 60rem) {
+    main.wrap { grid-template-columns: 19rem minmax(0,1fr); column-gap: 2rem; grid-template-rows: max-content 1fr }
+    #queue { max-height: 60vh }
+    #content {
+        grid-column: 2; grid-row: 1 / span 2;
+        padding: 1.5rem; background: var(--surface); border: 1px solid var(--rule); border-radius: .75rem
+    }
+    #content > #backToQueue { display: none }
+    #content > #backToQueue + h2 { margin-top: 0 }
+}
+@container (max-width: 31.99rem) {
+    .comparison.numeric dl div { display: grid; grid-template-columns: minmax(0,1.5fr) minmax(0,1fr); gap: .75rem }
+}

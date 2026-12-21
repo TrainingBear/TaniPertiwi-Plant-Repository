@@ -10,6 +10,17 @@ import kotlin.test.*
 
 class ContributionSecurityTests : ReviewFixture() {
     @Autowired lateinit var roles: GrantedAuthoritiesMapper
+
+    @Test fun `T02 editor capabilities are available to signed in accounts only`() {
+        for (who in listOf(null, "author", "admin")) {
+            val session = read("/api/session", who)
+            for (feature in listOf("typedContributions", "privateImages", "review")) {
+                assertEquals(who != null, session.at("/capabilities/$feature").asBoolean(false), "$who $feature")
+            }
+            assertEquals(who == "admin", session.path("admin").asBoolean())
+        }
+    }
+
     @Test fun `C08 denied API calls carry a JSON error and no shared cache permissions`() {
         val denied=read("/api/admin/contributions","other",403)
         assertEquals("FORBIDDEN",denied.text("code"))

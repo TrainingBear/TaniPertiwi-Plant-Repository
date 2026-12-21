@@ -1,5 +1,7 @@
 export const $ = selector => document.querySelector(selector)
-export const session = {}
+import {api, session, refreshSession, clearPrivateDrafts} from './contribution-api.js'
+import {byPath,format} from './plant-fields.js'
+export {api, session}
 export function node(tag, text, className) {
     const el = document.createElement(tag)
     if (text != null) el.textContent = text
@@ -17,10 +19,15 @@ export function button(text, id, action, style) {
     el.type = 'button'
     if (id) el.id = id
     el.onclick = async () => {
-        el.disabled = true
-        try { await action(el) }
-        catch (error) { report(error) }
-        finally { el.disabled = false }
+        if (el.hasAttribute('aria-busy')) return
+        try {
+            const result = action(el)
+            if (result?.then) {
+                el.setAttribute('aria-busy','true')
+                await result
+            }
+        } catch (error) { report(error) }
+        finally { el.removeAttribute('aria-busy') }
     }
     return el
 }
@@ -31,14 +38,17 @@ export function input(title, id, value = '', options) {
     if (id.startsWith('/')) el.name = id
     else el.id = id
     el.value = value ?? ''
+    label.htmlFor = el.id
     label.append(el)
     return label
 }
-export function check(text, id) {
+let checkId = 0
+export function check(text, id = 'check-'+(++checkId)) {
     const label = node('label', '', 'check')
     const el = node('input')
     el.type = 'checkbox'
     if (id) el.id = id
+    label.htmlFor = el.id
     label.append(el, text)
     return label
 }
@@ -51,28 +61,20 @@ export function fold(title, open = false) {
 export const value = (data, path) => path.split('/').slice(1).reduce((v,k) => v?.[k], data)
 export const show = v => v === undefined ? 'Tidak ada' : v === null ? 'Kosong' : v === '' ? 'Teks kosong' : String(v)
 export const date = v => new Date(v).toLocaleString('id-ID', {dateStyle:'medium', timeStyle:'short'})
-export const unit = path => {
-    const key = path.split('/').pop()
-    if (/^T(OP)?M(IN|AX|N|X)$/.test(key)) return ' °C'
-    if (/^R(OP)?M(IN|AX|N|X)$/.test(key)) return ' mm/tahun'
-    if (/^LAT/.test(key)) return ' °'
-    if (/^G(MIN|MAX)$/.test(key)) return ' hari'
-    return key === 'ALTMX' ? ' m' : ''
-}
 export function compare(path, entries) {
     const group = node('section', null, 'comparison')
-    group.append(node('h3', path + unit(path)))
+    group.append(node('h3', [byPath.get(path)?.title ?? path,byPath.get(path)?.unit].filter(Boolean).join(' · ')))
     const values = node('dl')
     for (const [title,v] of Object.entries(entries)) {
         const pair = node('div')
-        pair.append(node('dt', title),node('dd',show(v)))
+        pair.append(node('dt', title),node('dd',format(path,v)))
         values.append(pair)
     }
     group.append(values)
     return group
 }
 export function status(message = '') {
-    const el = $('#status')
+    const el = $('#message') || $('#status')
     el.className = ''
     el.textContent = message
     return el
@@ -93,68 +95,112 @@ export function report(error, retry) {
         const section = target.closest('details')
         if (section) section.open = true
         target.setAttribute('aria-invalid','true')
-        target.setAttribute('aria-describedby','status')
+        target.setAttribute('aria-describedby',el.id)
         target.focus()
     } else el.focus()
 }
-const requests = new Map()
-export async function api(url, body) {
-    const data = body && JSON.stringify(body)
-    const signature = url + data
-    const key = data && (requests.get(signature) || crypto.randomUUID())
-    if (data) requests.set(signature,key)
-    let response
-    try {
-        response = await fetch(url, data ? {method:'POST',headers:{'Content-Type':'application/json',
-            'X-XSRF-TOKEN':session.csrfToken,'Idempotency-Key':key},body:data} : {})
-    } catch {
-        throw new Error('Koneksi terputus. Periksa jaringan lalu coba lagi.')
+export function loginLink(title,id) {
+    const el = link(title,'/oauth2/authorization/google',id)
+    el.onclick = () => {
+        try { sessionStorage.setItem('plant-return',location.pathname+location.hash) } catch {}
     }
-    const result = await response.json().catch(() => null)
-    if (response.status < 500) requests.delete(signature)
-    if (!response.ok || !result) throw Object.assign(new Error(result?.message ||
-        (response.status === 401 ? 'Sesi berakhir. Masuk untuk melanjutkan.' : 'Permintaan gagal. Muat ulang dan coba lagi.')),
-        result, {status:response.status})
-    return result
+    return el
 }
+
 export async function boot(start) {
+    const nav = $('#account')
+    nav.replaceChildren(link('Daftar tanaman','/','backToList'))
     try {
-        Object.assign(session,await api('/api/session'))
-        if (session.authenticated && location.pathname==='/' && !location.hash) {
-            try {
-                const key = 'resume:'+session.account
-                const target = sessionStorage.getItem(key)
-                sessionStorage.removeItem(key)
-                if (target && /^\/(admin|me)?#(?:[a-z0-9-]+\/)?[a-z0-9-]+$/i.test(target)) {
-                    location.replace(target)
-                    if (target.startsWith('/me') || target.startsWith('/admin')) return
-                }
-            } catch {}
-        }
-        const nav = $('#account')
-        nav.replaceChildren(link('Katalog','/'))
+        await refreshSession()
         if (session.authenticated) {
-            nav.append(link('Usulan saya','/me'))
-            if (session.admin) nav.append(link('Tinjau usulan','/admin'))
+            if (location.pathname === '/' && !location.hash) {
+                try {
+                    const key = 'resume:'+session.account
+                    const target = sessionStorage.getItem(key) || sessionStorage.getItem('plant-return')
+                    sessionStorage.removeItem(key)
+                    sessionStorage.removeItem('plant-return')
+                    if (/^\/(admin|me)?#(?:[a-z]+\/)?[a-z0-9-]+$/i.test(target)) {
+                        if (!target.startsWith('/#')) return location.replace(target)
+                        history.replaceState(null,'',target)
+                    }
+                } catch {}
+            }
+            const menu = fold(session.name || 'Akun')
+            const items = node('div')
             const form = node('form')
+            form.id = 'signOut'
             form.method = 'post'
             form.action = '/logout'
             const token = node('input')
+            token.id = 'logoutCsrf'
             token.type = 'hidden'
             token.name = '_csrf'
             token.value = session.csrfToken
             form.append(token,node('button','Keluar'))
-            nav.append(form,link('Usulkan tanaman','/#new'))
-        } else nav.append(link('Masuk dengan Google','/oauth2/authorization/google'))
-        await start()
-    } catch (error) { report(error,() => boot(start)) }
+            form.addEventListener('formdata',()=>clearPrivateDrafts())
+            const mine = link('Usulan saya','/me')
+            nav.append(mine)
+            items.append(mine.cloneNode(true))
+            if (session.admin) items.append(link('Tinjau usulan','/admin','adminLink'))
+            items.append(form)
+            menu.append(items)
+            nav.append(menu)
+            document.addEventListener('click',e=>{if (!menu.contains(e.target)) menu.open=false})
+            menu.onkeydown = e=>{
+                if (e.key==='Escape') {
+                    menu.open=false
+                    menu.firstChild.focus()
+                }
+            }
+        } else nav.append(loginLink('Masuk dengan Google','signIn'))
+    } catch (error) {
+        if (location.pathname !== '/') return report(error,()=>boot(start))
+        session.unknown = true
+        nav.append(button('Periksa akun',null,()=>location.reload()))
+    }
+    // A cached private document must never resume against a different login.
+    window.addEventListener('pageshow',event=>{ if (event.persisted) location.reload() })
+    try { await start() } catch (error) { report(error,start) }
 }
-export function evidence(saved = []) {
+
+document.addEventListener('pointerdown',()=>document.body.classList.add('pointer'),true)
+document.addEventListener('keydown',()=>document.body.classList.remove('pointer'),true)
+
+export function choose(title,text,accept,keep) {
+    const dialog = node('dialog')
+    const heading = node('h2',title)
+    heading.id = 'confirmHeading'
+    dialog.setAttribute('aria-labelledby',heading.id)
+    const actions = node('div',null,'actions')
+    const stay = button('Tetap di sini',null,()=>dialog.close())
+    stay.autofocus = true
+    actions.append(stay)
+    if (keep) actions.append(button(keep,null,()=>dialog.close('keep')))
+    actions.append(button(accept,null,()=>dialog.close('accept'),'danger'))
+    dialog.append(heading,node('p',text),actions)
+    document.body.append(dialog)
+    dialog.showModal()
+    return new Promise(resolve=>{
+        dialog.onclose = ()=>{
+            resolve(dialog.returnValue)
+            // Native close restores focus immediately. Only the visual exit can remain.
+            Promise.allSettled(dialog.getAnimations().map(a=>a.finished)).then(()=>dialog.remove())
+        }
+    })
+}
+export async function confirmDialog(title,text,accept) {
+    return await choose(title,text,accept) === 'accept'
+}
+export function evidence(saved = null) {
     const editor = node('section')
     const list = node('div')
     let paths = []
     let sequence = 0
-    const add = button('Tambah sumber','addReference',()=>append({}))
+    const add = button('Tambah sumber','addReference',()=>editor.add())
+    editor.add = path=>{
+        append(path ? {fieldPaths:[path]} : {})
+        editor.dispatchEvent(new Event('input',{bubbles:true}))
+    }
     editor.append(list,add)
     function append(ref) {
         const section = node('fieldset')
@@ -177,7 +223,7 @@ export function evidence(saved = []) {
         field('locator','Halaman atau tabel')
         field('context','Konteks spesies, wilayah dan satuan')
         field('url','Tautan pribadi (opsional)')
-        field('privateNotes','Catatan pribadi (opsional)')
+
         field('method','Metode untuk pengamatan')
         field('creator','Pembuat gambar')
         field('permission','Izin penggunaan gambar')
@@ -190,11 +236,12 @@ export function evidence(saved = []) {
             }
             mapping.replaceChildren()
             for (const path of paths) {
-                const choice = check(path)
+                const choice = check(byPath.get(path)?.title ?? path)
                 choice.firstChild.checked = selected.has(path)
                 choice.firstChild.oninput = event => event.target.checked ? selected.add(path) : selected.delete(path)
                 mapping.append(choice)
             }
+            requirements()
         }
         section.read = () => {
             const data = initial ? {} : {fieldPaths:paths.filter(path=>selected.has(path))}
@@ -203,8 +250,15 @@ export function evidence(saved = []) {
             }
             return data
         }
-        section.append(node('legend','Sumber '+sequence),fields,mapping,
+        function requirements() {
+            fields.querySelector('[data-key="method"]').parentElement.hidden = fields.querySelector('select').value!=='FIELD_OBSERVATION'
+            for (const key of ['creator','permission'])
+                fields.querySelector('[data-key="'+key+'"]').parentElement.hidden = !paths.some(p=>selected.has(p) && byPath.get(p)?.type==='image')
+        }
+        section.addEventListener('input',requirements)
+        section.append(node('legend','Sumber '+sequence),mapping,fields,
             button('Hapus sumber',null,()=>{
+                if (!confirm('Hapus sumber dan semua kaitannya?')) return
                 section.remove()
                 editor.dispatchEvent(new Event('input',{bubbles:true}))
                 add.focus()
@@ -213,12 +267,13 @@ export function evidence(saved = []) {
         section.updatePaths()
         if (editor.isConnected) fields.querySelector('input').focus()
     }
-    for (const ref of saved.length ? saved : [{}]) append(ref)
+    for (const ref of saved ?? [{}]) append(ref)
     editor.setPaths = changed => {
+        if (paths.join()===changed.join()) return
         paths = changed
         for (const section of list.children) section.updatePaths()
     }
     editor.values = () => [...list.children].map(section=>section.read())
-    editor.references = () => editor.values().filter(ref=>ref.title || Object.keys(ref).length>2)
+    editor.references = () => editor.values().filter(ref=>ref.fieldPaths?.length)
     return editor
 }

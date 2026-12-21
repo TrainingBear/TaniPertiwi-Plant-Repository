@@ -61,7 +61,12 @@ class ContributionReviewService(
             jdbc.queryForObject("""insert into contributions.preview(actor,contribution_id,attempt,sequence,head,candidate)
                 values (?,?,?,?,?,?::jsonb) returning id""",UUID::class.java,actor.id,id,item.attempt,item.sequence,head?.id,encode(preview.candidate))
         } else null
-        val meta = jdbc.queryForMap("select title,description from contributions.plant_contribution where id=?",id)
+        val meta = jdbc.queryForMap("""
+            select c.title, c.description, r.version as "approvedVersion"
+            from contributions.plant_contribution c
+            left join plant_data.plant_revision r on r.contribution_id=c.id
+            where c.id=?
+        """, id)
         val comments = jdbc.query("""select jsonb_build_object('attempt',attempt,'path',path,'message',message,'private',private,
             'author',actor=?,'createdAt',created_at) from contributions.comment where contribution_id=? and (not private or ?)
             order by created_at,id""",{ r,_ -> obj(r.getString(1)) },item.author,id,admin)
